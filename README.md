@@ -43,10 +43,16 @@ Widget desktop ringan untuk Windows berbasis **Tauri v2 (Rust + React + TypeScri
 ### Embed Kredensial untuk Distribusi ke Rekan Kantor
 Agar rekan kantor tinggal klik **Hubungkan Google Drive** tanpa perlu mengisi Client ID/Secret:
 
+1. Salin `.env.build.example` menjadi `.env.build` (file ini otomatis diabaikan Git).
+2. Isi `KINERJADESK_GOOGLE_CLIENT_ID` dan `KINERJADESK_GOOGLE_CLIENT_SECRET` di `.env.build`.
+3. Jalankan:
+
 ```powershell
-$env:KINERJADESK_GOOGLE_CLIENT_ID = "xxxx.apps.googleusercontent.com"
-$env:KINERJADESK_GOOGLE_CLIENT_SECRET = "GOCSPX-xxxx"
-npm run tauri build
+# Build installer Windows (NSIS) + portable .exe
+.\build-release.ps1
+
+# Atau hanya portable .exe tanpa installer
+.\build-release.ps1 -Portable
 ```
 
 ## Perintah Pengembangan

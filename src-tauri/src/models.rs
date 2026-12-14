@@ -121,12 +121,8 @@ impl Default for AppSettings {
             docked_edge: None,
             dock_align_offset: 0,
             window_bounds: HashMap::new(),
-            google_client_id: option_env!("KINERJADESK_GOOGLE_CLIENT_ID")
-                .unwrap_or("")
-                .to_string(),
-            google_client_secret: option_env!("KINERJADESK_GOOGLE_CLIENT_SECRET")
-                .unwrap_or("")
-                .to_string(),
+            google_client_id: String::new(),
+            google_client_secret: String::new(),
             auto_upload_drive: true,
             auto_share_drive_link: true,
         }

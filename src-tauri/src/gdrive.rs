@@ -21,16 +21,26 @@ const DRIVE_SCOPE: &str =
 const EMBEDDED_CLIENT_ID: Option<&str> = option_env!("KINERJADESK_GOOGLE_CLIENT_ID");
 const EMBEDDED_CLIENT_SECRET: Option<&str> = option_env!("KINERJADESK_GOOGLE_CLIENT_SECRET");
 
+fn sanitize_client_id(raw: &str) -> String {
+    raw.trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .trim()
+        .to_string()
+}
+
 pub fn resolve_oauth_credentials(settings: &AppSettings) -> Option<(String, String, bool)> {
-    let cid = settings.google_client_id.trim();
+    let cid = sanitize_client_id(&settings.google_client_id);
     let csec = settings.google_client_secret.trim();
     if !cid.is_empty() {
-        return Some((cid.to_string(), csec.to_string(), false));
+        return Some((cid, csec.to_string(), false));
     }
     if let Some(emb_id) = EMBEDDED_CLIENT_ID {
-        if !emb_id.trim().is_empty() {
+        let clean_emb = sanitize_client_id(emb_id);
+        if !clean_emb.is_empty() {
             return Some((
-                emb_id.trim().to_string(),
+                clean_emb,
                 EMBEDDED_CLIENT_SECRET.unwrap_or("").trim().to_string(),
                 true,
             ));

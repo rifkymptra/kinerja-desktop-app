@@ -53,6 +53,7 @@ export const ManagerWindow: React.FC = () => {
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [syncingRange, setSyncingRange] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
+  const [showCustomOAuth, setShowCustomOAuth] = useState(false);
   const [clientIdDraft, setClientIdDraft] = useState('');
   const [clientSecretDraft, setClientSecretDraft] = useState('');
 
@@ -701,84 +702,131 @@ export const ManagerWindow: React.FC = () => {
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr auto',
-                    gap: 8,
-                    alignItems: 'end',
-                  }}
-                >
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 11,
-                        color: 'var(--text-secondary)',
-                        marginBottom: 4,
-                      }}
+                {driveStatus?.usesEmbeddedClient && !showCustomOAuth ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '8px 11px',
+                      borderRadius: 10,
+                      background: 'var(--success-soft)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      fontSize: 11.5,
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <CheckCircle2 size={14} style={{ color: 'var(--success)' }} />
+                      Kredensial Google Drive bawaan sudah aktif — tinggal klik{' '}
+                      <strong>Hubungkan Google Drive</strong>.
+                    </span>
+                    <button
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => setShowCustomOAuth(true)}
                     >
-                      Google OAuth Client ID{' '}
-                      {driveStatus?.usesEmbeddedClient && (
-                        <span style={{ color: 'var(--success)' }}>(Bawaan aktif)</span>
-                      )}
-                    </label>
-                    <input
-                      className="input"
-                      placeholder="xxxx.apps.googleusercontent.com"
-                      value={clientIdDraft}
-                      onChange={(e) => setClientIdDraft(e.target.value)}
-                    />
+                      Ganti Kredensial Kustom
+                    </button>
                   </div>
-                  <div>
-                    <label
+                ) : (
+                  <>
+                    <div
                       style={{
-                        display: 'block',
-                        fontSize: 11,
-                        color: 'var(--text-secondary)',
-                        marginBottom: 4,
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr auto',
+                        gap: 8,
+                        alignItems: 'end',
                       }}
                     >
-                      Google OAuth Client Secret
-                    </label>
-                    <div style={{ position: 'relative' }}>
-                      <input
-                        className="input"
-                        type={showSecret ? 'text' : 'password'}
-                        placeholder="GOCSPX-..."
-                        value={clientSecretDraft}
-                        onChange={(e) => setClientSecretDraft(e.target.value)}
-                        style={{ paddingRight: 32 }}
-                      />
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        style={{
-                          position: 'absolute',
-                          right: 4,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          width: 22,
-                          height: 22,
-                        }}
-                        onClick={() => setShowSecret((s) => !s)}
-                      >
-                        {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 11,
+                            color: 'var(--text-secondary)',
+                            marginBottom: 4,
+                          }}
+                        >
+                          Google OAuth Client ID{' '}
+                          {driveStatus?.usesEmbeddedClient && (
+                            <span style={{ color: 'var(--success)' }}>(Kosongkan untuk pakai bawaan)</span>
+                          )}
+                        </label>
+                        <input
+                          className="input"
+                          placeholder="xxxx.apps.googleusercontent.com"
+                          value={clientIdDraft}
+                          onChange={(e) => setClientIdDraft(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 11,
+                            color: 'var(--text-secondary)',
+                            marginBottom: 4,
+                          }}
+                        >
+                          Google OAuth Client Secret
+                        </label>
+                        <div style={{ position: 'relative' }}>
+                          <input
+                            className="input"
+                            type={showSecret ? 'text' : 'password'}
+                            placeholder="GOCSPX-..."
+                            value={clientSecretDraft}
+                            onChange={(e) => setClientSecretDraft(e.target.value)}
+                            style={{ paddingRight: 32 }}
+                          />
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{
+                              position: 'absolute',
+                              right: 4,
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              width: 22,
+                              height: 22,
+                            }}
+                            onClick={() => setShowSecret((s) => !s)}
+                          >
+                            {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                          </button>
+                        </div>
+                      </div>
+                      <button className="btn" onClick={handleSaveDriveCredentials}>
+                        Simpan Kredensial
                       </button>
                     </div>
-                  </div>
-                  <button className="btn" onClick={handleSaveDriveCredentials}>
-                    Simpan Kredensial
-                  </button>
-                </div>
 
-                <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                  Tips IT untuk distribusi ke rekan kantor: set environment variable{' '}
-                  <code>KINERJADESK_GOOGLE_CLIENT_ID</code> dan{' '}
-                  <code>KINERJADESK_GOOGLE_CLIENT_SECRET</code> sebelum <code>npm run tauri build</code>{' '}
-                  agar pegawai lain tidak perlu mengisi kredensial dan langsung klik{' '}
-                  <strong>Hubungkan Google Drive</strong>.
-                </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 10.5,
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <span>
+                        Untuk distribusi ke rekan kantor, jalankan <code>.\build-release.ps1</code>{' '}
+                        dengan file <code>.env.build</code> agar kredensial tertanam otomatis di
+                        installer.
+                      </span>
+                      {driveStatus?.usesEmbeddedClient && (
+                        <button
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => setShowCustomOAuth(false)}
+                        >
+                          Sembunyikan
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Folder Bukti Dukung */}
