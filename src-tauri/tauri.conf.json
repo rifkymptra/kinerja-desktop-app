@@ -1,0 +1,82 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "KinerjaDesk",
+  "version": "1.0.0",
+  "identifier": "com.kinerjadesk.widget",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "todo",
+        "title": "KinerjaDesk — To-Do",
+        "url": "index.html#/todo",
+        "width": 350,
+        "height": 540,
+        "minWidth": 300,
+        "minHeight": 400,
+        "x": 80,
+        "y": 90,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "skipTaskbar": true,
+        "resizable": true,
+        "alwaysOnBottom": true,
+        "dragDropEnabled": true
+      },
+      {
+        "label": "calendar",
+        "title": "KinerjaDesk — Kalender Kinerja",
+        "url": "index.html#/calendar",
+        "width": 440,
+        "height": 540,
+        "minWidth": 370,
+        "minHeight": 440,
+        "x": 456,
+        "y": 90,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "skipTaskbar": true,
+        "resizable": true,
+        "alwaysOnBottom": true,
+        "dragDropEnabled": true
+      },
+      {
+        "label": "manager",
+        "title": "KinerjaDesk — Laporan & Pengaturan",
+        "url": "index.html#/manager",
+        "width": 920,
+        "height": 640,
+        "minWidth": 740,
+        "minHeight": 520,
+        "center": true,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "skipTaskbar": false,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ]
+  }
+}
