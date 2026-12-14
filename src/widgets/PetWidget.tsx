@@ -58,6 +58,7 @@ export const PetWidget: React.FC = () => {
   todosRef.current = todos;
   activitiesRef.current = activities;
 
+  const petEnabled = settings?.petEnabled ?? true;
   const character = settings?.petCharacter ?? 'orange-cat';
   const roastLevel = settings?.petRoastLevel ?? 'orator';
   const roamMode: PetRoamMode =
@@ -170,12 +171,13 @@ export const PetWidget: React.FC = () => {
 
   // Periodic work-aware reminders / satire roasting
   useEffect(() => {
+    if (!petEnabled) return;
     const intervalMs = remindMinutes * 60 * 1000;
     const id = window.setInterval(() => {
       if (isHoveredRef.current || isDraggingRef.current) return;
       const reaction = evaluateWorkComment({
-        todos,
-        activities,
+        todos: todosRef.current,
+        activities: activitiesRef.current,
         todayEvidenceCount,
         character,
         roastLevel,
@@ -183,7 +185,7 @@ export const PetWidget: React.FC = () => {
       showReaction(reaction.mood, reaction.message, 8500);
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [todos, activities, todayEvidenceCount, character, roastLevel, remindMinutes, showReaction]);
+  }, [petEnabled, todayEvidenceCount, character, roastLevel, remindMinutes, showReaction]);
 
   // Clear stuck hover states whenever the Pet window loses focus
   useEffect(() => {
@@ -197,7 +199,7 @@ export const PetWidget: React.FC = () => {
 
   // 3-Mode Autonomous Movement Engine: active | periodic | still
   useEffect(() => {
-    if (roamMode === 'still') return;
+    if (!petEnabled || roamMode === 'still') return;
 
     let cancelled = false;
     let dir: 1 | -1 = Math.random() > 0.5 ? 1 : -1;
@@ -205,12 +207,12 @@ export const PetWidget: React.FC = () => {
     const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
     const loop = async () => {
-      // Start walking almost immediately in active mode so the user sees it right away!
-      await sleep(roamMode === 'active' ? 600 : roamIntervalMinutes * 60 * 1000);
+      // Brief grace period on startup so all widgets render smoothly first
+      await sleep(roamMode === 'active' ? 1600 : roamIntervalMinutes * 60 * 1000);
 
       while (!cancelled) {
         if (isActorHoveredRef.current || isDraggingRef.current || isManualMovingRef.current) {
-          await sleep(300);
+          await sleep(350);
           continue;
         }
 
@@ -223,10 +225,10 @@ export const PetWidget: React.FC = () => {
 
         const steps =
           roamMode === 'active'
-            ? 50 + Math.floor(Math.random() * 55)
-            : 36 + Math.floor(Math.random() * 36);
-        const stepPx = roamMode === 'active' ? 4 : 3;
-        const frameMs = roamMode === 'active' ? 36 : 46;
+            ? 38 + Math.floor(Math.random() * 44)
+            : 28 + Math.floor(Math.random() * 28);
+        const stepPx = roamMode === 'active' ? 5 : 3;
+        const frameMs = roamMode === 'active' ? 55 : 65;
 
         for (let i = 0; i < steps; i++) {
           if (
@@ -275,7 +277,7 @@ export const PetWidget: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [roamMode, roamIntervalMinutes, computeBaseMood]);
+  }, [petEnabled, roamMode, roamIntervalMinutes, computeBaseMood]);
 
   // Manual Arrow / WASD movement when the Pet window is focused (zero global hook conflicts!)
   useEffect(() => {
@@ -470,6 +472,10 @@ export const PetWidget: React.FC = () => {
     };
     showReaction(nextMode === 'still' ? 'chill' : 'happy', modeMsg[nextMode], 3500);
   };
+
+  if (!petEnabled) {
+    return null;
+  }
 
   return (
     <div

@@ -748,44 +748,65 @@ pub fn set_pet_enabled(
     Ok(())
 }
 
-/// Moves the pet by `(dx, dy)` logical pixels, clamping cleanly inside its current monitor.
-/// Returns `true` if the pet reached a horizontal monitor edge (so roaming can flip direction).
+/// Moves the pet by `(dx, dy)` logical pixels, clamping cleanly inside its monitor.
+/// Caches monitor bounds so autonomous roaming never hammers `EnumDisplayMonitors`.
 #[tauri::command]
-pub fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
+pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    static CACHED_BOUNDS: Mutex<Option<(i32, i32, i32, i32, f64, Instant)>> = Mutex::new(None);
+
     let Some(win) = app.get_webview_window("pet") else {
         return false;
     };
-    if !win.is_visible().unwrap_or(false) {
-        return false;
-    }
+
+    // Fast-path cached monitor work area (refreshed every 4 seconds)
+    let (min_x, max_x, min_y, max_y, scale) = {
+        let mut guard = CACHED_BOUNDS.lock().unwrap();
+        let valid = guard
+            .as_ref()
+            .filter(|(_, _, _, _, _, ts)| ts.elapsed() < Duration::from_secs(4))
+            .copied();
+
+        if let Some((lx, rx, ty, by, sc, _)) = valid {
+            (lx, rx, ty, by, sc)
+        } else {
+            let scale = win.scale_factor().unwrap_or(1.0);
+            let size = win.outer_size().unwrap_or(PhysicalSize::new(
+                (250.0 * scale) as u32,
+                (225.0 * scale) as u32,
+            ));
+            let bounds = if let Ok(Some(mon)) = win.current_monitor() {
+                let mpos = mon.position();
+                let msize = mon.size();
+                let margin = (12.0 * scale).round() as i32;
+                let left = mpos.x + margin;
+                let right = mpos.x + msize.width as i32 - size.width as i32 - margin;
+                let top = mpos.y + margin;
+                let bottom = mpos.y + msize.height as i32
+                    - size.height as i32
+                    - (44.0 * scale).round() as i32;
+                (left, right.max(left), top, bottom.max(top), scale)
+            } else {
+                (12, 1600, 12, 900, scale)
+            };
+            *guard = Some((bounds.0, bounds.1, bounds.2, bounds.3, bounds.4, Instant::now()));
+            bounds
+        }
+    };
+
     let Ok(pos) = win.outer_position() else {
         return false;
     };
-    let Ok(size) = win.outer_size() else {
-        return false;
-    };
-    let scale = win.scale_factor().unwrap_or(1.0);
+
     let step_x = (dx as f64 * scale).round() as i32;
     let step_y = (dy.unwrap_or(0) as f64 * scale).round() as i32;
-
-    let (min_x, max_x, min_y, max_y) = if let Ok(Some(mon)) = win.current_monitor() {
-        let mpos = mon.position();
-        let msize = mon.size();
-        let margin = (12.0 * scale).round() as i32;
-        let left = mpos.x + margin;
-        let right = mpos.x + msize.width as i32 - size.width as i32 - margin;
-        let top = mpos.y + margin;
-        let bottom = mpos.y + msize.height as i32 - size.height as i32 - (44.0 * scale).round() as i32;
-        (left, right.max(left), top, bottom.max(top))
-    } else {
-        (12, 1600, 12, 900)
-    };
 
     let raw_x = pos.x + step_x;
     let clamped_x = raw_x.clamp(min_x, max_x);
     let hit_x_edge = clamped_x != raw_x;
 
-    // Only clamp Y when explicitly moving vertically (keep user's chosen Y during horizontal roam)
     let clamped_y = if step_y != 0 {
         (pos.y + step_y).clamp(min_y, max_y)
     } else {
@@ -793,7 +814,10 @@ pub fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
     };
 
     if clamped_x != pos.x || clamped_y != pos.y {
-        let _ = win.set_position(PhysicalPosition::new(clamped_x, clamped_y));
+        let win_clone = win.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = win_clone.set_position(PhysicalPosition::new(clamped_x, clamped_y));
+        });
     }
     hit_x_edge
 }
@@ -812,7 +836,9 @@ pub fn set_pet_position(app: AppHandle, x: f64, y: f64) {
         let scale = win.scale_factor().unwrap_or(1.0);
         let px = (x * scale).round() as i32;
         let py = (y * scale).round() as i32;
-        let _ = win.set_position(PhysicalPosition::new(px, py));
+        let _ = app.run_on_main_thread(move || {
+            let _ = win.set_position(PhysicalPosition::new(px, py));
+        });
     }
 }
 

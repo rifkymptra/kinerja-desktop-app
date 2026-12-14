@@ -1,5 +1,6 @@
 use crate::storage::AppStorage;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -31,9 +32,9 @@ mod win32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         FindWindowExW, FindWindowW, GetForegroundWindow, GetParent, GetWindow, GetWindowLongPtrW,
         IsIconic, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWLP_HWNDPARENT, GWL_EXSTYLE,
-        GWL_STYLE, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOOWNERZORDER, SWP_NOSIZE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
-        WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+        GWL_STYLE, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW,
+        WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
     };
 
     fn wide(s: &str) -> Vec<u16> {
@@ -41,8 +42,6 @@ mod win32 {
     }
 
     /// Finds the top-level desktop host window (either Progman or the WorkerW hosting SHELLDLL_DefView).
-    /// Setting this window as the OWNER (GWLP_HWNDPARENT) of our widgets makes Windows automatically
-    /// keep them visible on top of the desktop when "Show Desktop" (Win+D / bottom-right corner) is clicked.
     pub fn find_desktop_shell_host() -> HWND {
         unsafe {
             let progman_cls = wide("Progman");
@@ -98,14 +97,12 @@ mod win32 {
 
     fn ensure_widget_styles(hwnd: HWND) {
         unsafe {
-            // Strip minimize/maximize box so Shell's Minimize-All / Show Desktop skips minimizing it
             let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
             let new_style = style & !(WS_MINIMIZEBOX as isize) & !(WS_MAXIMIZEBOX as isize);
             if new_style != style {
                 SetWindowLongPtrW(hwnd, GWL_STYLE, new_style);
             }
 
-            // Ensure WS_EX_TOOLWINDOW and clear WS_EX_APPWINDOW
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let new_ex = (ex | (WS_EX_TOOLWINDOW as isize)) & !(WS_EX_APPWINDOW as isize);
             if new_ex != ex {
@@ -114,7 +111,8 @@ mod win32 {
         }
     }
 
-    pub fn apply_desktop_pin(win: &WebviewWindow) {
+    /// MUST be called on the main UI thread (or via run_on_main_thread) to avoid Win32 deadlocks.
+    pub fn apply_desktop_pin_on_main(win: &WebviewWindow) {
         let _ = win.set_always_on_top(false);
         let _ = win.set_always_on_bottom(false);
 
@@ -137,7 +135,6 @@ mod win32 {
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
 
-            // Place behind normal windows (Windows keeps owned windows strictly ABOVE their owner)
             let z_target = if is_desktop_foreground(owner) {
                 HWND_TOP
             } else {
@@ -150,12 +147,12 @@ mod win32 {
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
             );
         }
     }
 
-    pub fn apply_top_pin(win: &WebviewWindow) {
+    pub fn apply_top_pin_on_main(win: &WebviewWindow) {
         if let Ok(raw_hwnd) = win.hwnd() {
             let hwnd = raw_hwnd.0 as HWND;
             unsafe {
@@ -168,8 +165,6 @@ mod win32 {
         let _ = win.set_always_on_top(true);
     }
 
-    /// Returns true if `candidate_above` is currently higher in Z-order than `target`
-    /// (e.g. Windows Show Desktop raised the desktop WorkerW above our widget).
     fn is_window_above(candidate_above: HWND, target: HWND) -> bool {
         if candidate_above.is_null() || target.is_null() {
             return false;
@@ -177,7 +172,7 @@ mod win32 {
         unsafe {
             let mut cur = GetWindow(target, GW_HWNDPREV);
             let mut guard = 0;
-            while !cur.is_null() && guard < 512 {
+            while !cur.is_null() && guard < 256 {
                 if cur == candidate_above {
                     return true;
                 }
@@ -188,12 +183,15 @@ mod win32 {
         }
     }
 
-    pub fn check_and_repair_desktop_pin(app: &AppHandle) {
+    /// Runs strictly on the main UI thread so Win32 SetWindowPos / SetWindowLongPtrW NEVER deadlock!
+    pub fn check_and_repair_desktop_pin_on_main(app: &AppHandle) {
         let pin_state = app.state::<DesktopPinState>();
 
         let (is_desktop_mode, pet_desktop_mode) = {
             let storage = app.state::<AppStorage>();
-            let s = storage.settings.lock().unwrap();
+            let Ok(s) = storage.settings.try_lock() else {
+                return;
+            };
             (s.pin_mode != "top", s.pet_enabled && s.pet_pin_mode != "top")
         };
         if !is_desktop_mode && !pet_desktop_mode {
@@ -239,8 +237,6 @@ mod win32 {
                     needs_z_fix = true;
                 }
 
-                // If Windows Show Desktop raised the desktop WorkerW/Progman above our widget,
-                // immediately bring the widget back right above the desktop!
                 let covered_by_desktop = is_window_above(owner, hwnd);
                 if covered_by_desktop {
                     needs_z_fix = true;
@@ -259,7 +255,11 @@ mod win32 {
                         0,
                         0,
                         0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                        SWP_NOMOVE
+                            | SWP_NOSIZE
+                            | SWP_NOACTIVATE
+                            | SWP_NOOWNERZORDER
+                            | SWP_ASYNCWINDOWPOS,
                     );
                 }
             }
@@ -270,11 +270,15 @@ mod win32 {
 pub fn apply_pin_mode(win: &WebviewWindow, pin_mode: &str) {
     #[cfg(target_os = "windows")]
     {
-        if pin_mode == "top" {
-            win32::apply_top_pin(win);
-        } else {
-            win32::apply_desktop_pin(win);
-        }
+        let win_clone = win.clone();
+        let mode = pin_mode.to_string();
+        let _ = win.app_handle().run_on_main_thread(move || {
+            if mode == "top" {
+                win32::apply_top_pin_on_main(&win_clone);
+            } else {
+                win32::apply_desktop_pin_on_main(&win_clone);
+            }
+        });
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -292,9 +296,26 @@ pub fn apply_pin_mode(win: &WebviewWindow, pin_mode: &str) {
 pub fn start_watcher(app: AppHandle) {
     #[cfg(target_os = "windows")]
     {
-        std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_millis(250));
-            win32::check_and_repair_desktop_pin(&app);
+        let in_flight = Arc::new(AtomicBool::new(false));
+        std::thread::spawn(move || {
+            // Wait for WebView2 windows to finish booting before polling
+            std::thread::sleep(Duration::from_millis(2200));
+            loop {
+                std::thread::sleep(Duration::from_millis(650));
+                if in_flight.swap(true, Ordering::SeqCst) {
+                    continue;
+                }
+                let app_clone = app.clone();
+                let flag = in_flight.clone();
+                let scheduled = app.run_on_main_thread(move || {
+                    win32::check_and_repair_desktop_pin_on_main(&app_clone);
+                    flag.store(false, Ordering::SeqCst);
+                });
+                if scheduled.is_err() {
+                    in_flight.store(false, Ordering::SeqCst);
+                    break;
+                }
+            }
         });
     }
     #[cfg(not(target_os = "windows"))]
