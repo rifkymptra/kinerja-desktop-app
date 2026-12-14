@@ -1,6 +1,6 @@
 [package]
 name = "kinerjadesk"
-version = "1.0.0"
+version = "1.1.0"
 description = "Desktop Widget To-Do List & Kalender Pelaporan Kinerja"
 authors = ["KinerjaDesk"]
 edition = "2021"
@@ -30,3 +30,4 @@ url = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

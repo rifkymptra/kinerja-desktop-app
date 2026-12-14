@@ -85,6 +85,13 @@ export const api = {
     invoke<DriveSyncResult[]>('sync_range_to_drive', { startDate, endDate }),
   openUrlInBrowser: (url: string) => invoke<void>('open_url_in_browser', { url }),
 
+  // Desktop Pet
+  setPetEnabled: (enabled: boolean) => invoke<void>('set_pet_enabled', { enabled }),
+  movePetStep: (dx: number, dy = 0) => invoke<boolean>('move_pet_step', { dx, dy }),
+  getPetPosition: () => invoke<[number, number] | null>('get_pet_position'),
+  setPetPosition: (x: number, y: number) => invoke<void>('set_pet_position', { x, y }),
+  savePetPosition: () => invoke<void>('save_pet_position'),
+
   // Native Dialogs
   pickFiles: async (): Promise<string[]> => {
     const selected = await open({

@@ -27,6 +27,13 @@ Widget desktop ringan untuk Windows berbasis **Tauri v2 (Rust + React + TypeScri
    - **Ekspor ke Excel (`.xlsx`)** lengkap dengan styling profesional, daftar file bukti dukung, serta **hyperlink langsung ke folder bukti dukung** tiap tanggal.
    - **Copy Ringkasan Teks** siap tempel ke e-Kinerja / laporan harian / WhatsApp / Email.
 
+5. **Desktop Pet Pendamping (Pengingat & Roasting Kerjaan)**
+   - **5 Karakter Beranimasi**: Kucing Oren, Kucing Hitam, Kucing Putih, Kucing Tutul, dan Capybara.
+   - **Sadar Status Kerjaan Real-Time**: mengingatkan tugas prioritas tinggi yang menumpuk, log kinerja sore yang masih kosong, bukti dukung yang belum dilampirkan, hingga ikut merayakan saat tugas selesai.
+   - **4 Gaya Bicara**: Sopan, Santai, Savage, dan Orator (satir/parodi orasi).
+   - **3 Mode Tampilan & 3 Mode Gerak**: bisa diatur tampil di atas aplikasi lain, hanya di Desktop (tahan *Show Desktop*), atau nonaktif; dengan pilihan gerak *Selalu Jalan*, *Berkala*, atau *Diam Santai*.
+   - **Interaktif**: klik untuk mengelus/roasting, seret untuk melihat ekspresi protesnya, atau klik lalu gunakan tombol Panah / `WASD` untuk menggerakkannya sendiri.
+
 ## Integrasi Google Drive (OAuth2 — Opsional)
 
 1. Buka [Google Cloud Console](https://console.cloud.google.com/) → buat project baru (misal `KinerjaDesk`).

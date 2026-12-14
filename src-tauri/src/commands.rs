@@ -1,3 +1,4 @@
+use crate::desktop_pin::{self, DesktopPinState};
 use crate::docking::DockManager;
 use crate::exporter::export_performance_excel;
 use crate::gdrive;
@@ -406,9 +407,14 @@ pub fn update_settings(
     storage: State<'_, AppStorage>,
     new_settings: AppSettings,
 ) -> Result<AppSettings, String> {
-    let (prev_auto_start, prev_pin_mode) = {
+    let (prev_auto_start, prev_pin_mode, prev_pet_enabled, prev_pet_pin) = {
         let s = storage.settings.lock().unwrap();
-        (s.auto_start, s.pin_mode.clone())
+        (
+            s.auto_start,
+            s.pin_mode.clone(),
+            s.pet_enabled,
+            s.pet_pin_mode.clone(),
+        )
     };
 
     if new_settings.auto_start != prev_auto_start {
@@ -417,6 +423,10 @@ pub fn update_settings(
 
     if new_settings.pin_mode != prev_pin_mode {
         apply_pin_mode_to_widgets(&app, &new_settings.pin_mode);
+    }
+
+    if new_settings.pet_enabled != prev_pet_enabled || new_settings.pet_pin_mode != prev_pet_pin {
+        apply_pet_state(&app, new_settings.pet_enabled, &new_settings.pet_pin_mode);
     }
 
     {
@@ -438,16 +448,9 @@ pub fn update_settings(
 }
 
 pub fn apply_pin_mode_to_widgets(app: &AppHandle, pin_mode: &str) {
-    let on_top = pin_mode == "top";
     for label in ["todo", "calendar"] {
         if let Some(win) = app.get_webview_window(label) {
-            if on_top {
-                let _ = win.set_always_on_bottom(false);
-                let _ = win.set_always_on_top(true);
-            } else {
-                let _ = win.set_always_on_top(false);
-                let _ = win.set_always_on_bottom(true);
-            }
+            desktop_pin::apply_pin_mode(&win, pin_mode);
         }
     }
 }
@@ -495,6 +498,11 @@ pub fn toggle_widgets_impl(app: &AppHandle) -> bool {
 
     let should_show = !(todo_vis || cal_vis);
 
+    let pin_state = app.state::<DesktopPinState>();
+    if !should_show {
+        pin_state.set_user_hidden(true);
+    }
+
     for label in ["todo", "calendar"] {
         if let Some(win) = app.get_webview_window(label) {
             if should_show {
@@ -507,6 +515,7 @@ pub fn toggle_widgets_impl(app: &AppHandle) -> bool {
     }
 
     if should_show {
+        pin_state.set_user_hidden(false);
         let pin_mode = app
             .state::<AppStorage>()
             .settings
@@ -527,6 +536,7 @@ pub fn toggle_widgets_visibility(app: AppHandle) -> bool {
 
 #[tauri::command]
 pub fn hide_widgets(app: AppHandle) {
+    app.state::<DesktopPinState>().set_user_hidden(true);
     for label in ["todo", "calendar"] {
         if let Some(win) = app.get_webview_window(label) {
             let _ = win.hide();
@@ -570,6 +580,7 @@ pub fn undock_widgets(app: AppHandle, dock: State<'_, DockManager>) -> DockState
 
 #[tauri::command]
 pub fn reset_widget_positions(app: AppHandle, dock: State<'_, DockManager>) {
+    app.state::<DesktopPinState>().set_user_hidden(false);
     dock.undock(&app);
     dock.suppress_briefly(350);
     if let Some(todo) = app.get_webview_window("todo") {
@@ -582,6 +593,14 @@ pub fn reset_widget_positions(app: AppHandle, dock: State<'_, DockManager>) {
         let _ = cal.set_position(PhysicalPosition::new(456, 90));
         let _ = cal.show();
     }
+    let pin_mode = app
+        .state::<AppStorage>()
+        .settings
+        .lock()
+        .unwrap()
+        .pin_mode
+        .clone();
+    apply_pin_mode_to_widgets(&app, &pin_mode);
     dock.persist_now(&app);
 }
 
@@ -698,6 +717,124 @@ pub async fn sync_range_to_drive(
 
     emit_data_updated(&app, "gdrive");
     Ok(results)
+}
+
+pub fn apply_pet_state(app: &AppHandle, enabled: bool, pin_mode: &str) {
+    if let Some(win) = app.get_webview_window("pet") {
+        if enabled {
+            let _ = win.show();
+            let _ = win.unminimize();
+            desktop_pin::apply_pin_mode(&win, pin_mode);
+        } else {
+            let _ = win.hide();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn set_pet_enabled(
+    app: AppHandle,
+    storage: State<'_, AppStorage>,
+    enabled: bool,
+) -> Result<(), String> {
+    let pin_mode = {
+        let mut s = storage.settings.lock().unwrap();
+        s.pet_enabled = enabled;
+        storage.persist_settings(&s)?;
+        s.pet_pin_mode.clone()
+    };
+    apply_pet_state(&app, enabled, &pin_mode);
+    emit_data_updated(&app, "settings");
+    Ok(())
+}
+
+/// Moves the pet by `(dx, dy)` logical pixels, clamping cleanly inside its current monitor.
+/// Returns `true` if the pet reached a horizontal monitor edge (so roaming can flip direction).
+#[tauri::command]
+pub fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
+    let Some(win) = app.get_webview_window("pet") else {
+        return false;
+    };
+    if !win.is_visible().unwrap_or(false) {
+        return false;
+    }
+    let Ok(pos) = win.outer_position() else {
+        return false;
+    };
+    let Ok(size) = win.outer_size() else {
+        return false;
+    };
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let step_x = (dx as f64 * scale).round() as i32;
+    let step_y = (dy.unwrap_or(0) as f64 * scale).round() as i32;
+
+    let (min_x, max_x, min_y, max_y) = if let Ok(Some(mon)) = win.current_monitor() {
+        let mpos = mon.position();
+        let msize = mon.size();
+        let margin = (12.0 * scale).round() as i32;
+        let left = mpos.x + margin;
+        let right = mpos.x + msize.width as i32 - size.width as i32 - margin;
+        let top = mpos.y + margin;
+        let bottom = mpos.y + msize.height as i32 - size.height as i32 - (44.0 * scale).round() as i32;
+        (left, right.max(left), top, bottom.max(top))
+    } else {
+        (12, 1600, 12, 900)
+    };
+
+    let raw_x = pos.x + step_x;
+    let clamped_x = raw_x.clamp(min_x, max_x);
+    let hit_x_edge = clamped_x != raw_x;
+
+    // Only clamp Y when explicitly moving vertically (keep user's chosen Y during horizontal roam)
+    let clamped_y = if step_y != 0 {
+        (pos.y + step_y).clamp(min_y, max_y)
+    } else {
+        pos.y
+    };
+
+    if clamped_x != pos.x || clamped_y != pos.y {
+        let _ = win.set_position(PhysicalPosition::new(clamped_x, clamped_y));
+    }
+    hit_x_edge
+}
+
+#[tauri::command]
+pub fn get_pet_position(app: AppHandle) -> Option<(f64, f64)> {
+    let win = app.get_webview_window("pet")?;
+    let pos = win.outer_position().ok()?;
+    let scale = win.scale_factor().unwrap_or(1.0);
+    Some((pos.x as f64 / scale, pos.y as f64 / scale))
+}
+
+#[tauri::command]
+pub fn set_pet_position(app: AppHandle, x: f64, y: f64) {
+    if let Some(win) = app.get_webview_window("pet") {
+        let scale = win.scale_factor().unwrap_or(1.0);
+        let px = (x * scale).round() as i32;
+        let py = (y * scale).round() as i32;
+        let _ = win.set_position(PhysicalPosition::new(px, py));
+    }
+}
+
+#[tauri::command]
+pub fn save_pet_position(app: AppHandle, storage: State<'_, AppStorage>) {
+    if let Some(win) = app.get_webview_window("pet") {
+        if let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) {
+            if pos.x > -10000 && pos.y > -10000 && size.width > 50 && size.height > 50 {
+                let mut s = storage.settings.lock().unwrap();
+                s.window_bounds.insert(
+                    "pet".to_string(),
+                    crate::models::WindowBounds {
+                        x: pos.x,
+                        y: pos.y,
+                        width: size.width,
+                        height: size.height,
+                    },
+                );
+                let _ = storage.persist_settings(&s);
+            }
+        }
+    }
 }
 
 #[tauri::command]

@@ -85,10 +85,50 @@ pub struct AppSettings {
     pub auto_upload_drive: bool,
     #[serde(default = "default_true")]
     pub auto_share_drive_link: bool,
+    #[serde(default = "default_true")]
+    pub pet_enabled: bool,
+    #[serde(default = "default_pet_character")]
+    pub pet_character: String,
+    #[serde(default = "default_pet_roast_level")]
+    pub pet_roast_level: String,
+    #[serde(default = "default_pet_pin_mode")]
+    pub pet_pin_mode: String,
+    #[serde(default = "default_true")]
+    pub pet_roam: bool,
+    #[serde(default = "default_pet_roam_mode")]
+    pub pet_roam_mode: String, // "active" | "periodic" | "still"
+    #[serde(default = "default_pet_roam_interval_minutes")]
+    pub pet_roam_interval_minutes: u32,
+    #[serde(default = "default_pet_remind_minutes")]
+    pub pet_remind_minutes: u32,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_pet_character() -> String {
+    "orange-cat".to_string()
+}
+
+fn default_pet_roast_level() -> String {
+    "orator".to_string()
+}
+
+fn default_pet_pin_mode() -> String {
+    "top".to_string()
+}
+
+fn default_pet_roam_mode() -> String {
+    "active".to_string()
+}
+
+fn default_pet_roam_interval_minutes() -> u32 {
+    2
+}
+
+fn default_pet_remind_minutes() -> u32 {
+    25
 }
 
 impl Default for AppSettings {
@@ -125,6 +165,14 @@ impl Default for AppSettings {
             google_client_secret: String::new(),
             auto_upload_drive: true,
             auto_share_drive_link: true,
+            pet_enabled: true,
+            pet_character: default_pet_character(),
+            pet_roast_level: default_pet_roast_level(),
+            pet_pin_mode: default_pet_pin_mode(),
+            pet_roam: true,
+            pet_roam_mode: default_pet_roam_mode(),
+            pet_roam_interval_minutes: default_pet_roam_interval_minutes(),
+            pet_remind_minutes: default_pet_remind_minutes(),
         }
     }
 }

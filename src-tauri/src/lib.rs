@@ -1,11 +1,13 @@
 mod commands;
+mod desktop_pin;
 mod docking;
 mod exporter;
 mod gdrive;
 mod models;
 mod storage;
 
-use commands::{apply_pin_mode_to_widgets, toggle_widgets_impl};
+use commands::{apply_pet_state, apply_pin_mode_to_widgets, toggle_widgets_impl};
+use desktop_pin::DesktopPinState;
 use docking::DockManager;
 use storage::AppStorage;
 use tauri::{
@@ -35,7 +37,15 @@ pub fn run() {
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
             let storage = AppStorage::new(app_data_dir);
 
-            let (initial_dock, initial_offset, pin_mode, shortcut_str, saved_bounds) = {
+            let (
+                initial_dock,
+                initial_offset,
+                pin_mode,
+                shortcut_str,
+                saved_bounds,
+                pet_enabled,
+                pet_pin_mode,
+            ) = {
                 let s = storage.settings.lock().unwrap();
                 (
                     s.docked_edge,
@@ -43,6 +53,8 @@ pub fn run() {
                     s.pin_mode.clone(),
                     s.shortcut.clone(),
                     s.window_bounds.clone(),
+                    s.pet_enabled,
+                    s.pet_pin_mode.clone(),
                 )
             };
 
@@ -51,6 +63,7 @@ pub fn run() {
 
             app.manage(storage);
             app.manage(dock_manager);
+            app.manage(DesktopPinState::new());
 
             // Restore saved window bounds & pin mode
             for label in ["todo", "calendar"] {
@@ -64,6 +77,27 @@ pub fn run() {
                 }
             }
             apply_pin_mode_to_widgets(app.handle(), &pin_mode);
+
+            // Position & initialize Desktop Pet window
+            if let Some(pet_win) = app.get_webview_window("pet") {
+                if let Some(b) = saved_bounds.get("pet") {
+                    if b.x > -10000 && b.y > -10000 {
+                        let _ = pet_win.set_position(PhysicalPosition::new(b.x, b.y));
+                    }
+                } else if let Ok(Some(mon)) = pet_win.primary_monitor() {
+                    let mpos = mon.position();
+                    let msize = mon.size();
+                    let scale = mon.scale_factor();
+                    let pw = (250.0 * scale) as i32;
+                    let ph = (225.0 * scale) as i32;
+                    let taskbar_h = (56.0 * scale) as i32;
+                    let x = mpos.x + msize.width as i32 - pw - (40.0 * scale) as i32;
+                    let y = mpos.y + msize.height as i32 - ph - taskbar_h;
+                    let _ = pet_win.set_position(PhysicalPosition::new(x.max(20), y.max(20)));
+                }
+            }
+            apply_pet_state(app.handle(), pet_enabled, &pet_pin_mode);
+            desktop_pin::start_watcher(app.handle().clone());
 
             // Register global shortcut (default Ctrl+Shift+K)
             if !shortcut_str.trim().is_empty() {
@@ -100,7 +134,29 @@ pub fn run() {
                 true,
                 None::<&str>,
             )?;
+            let pet_top = MenuItem::with_id(
+                app,
+                "pet_top",
+                "Pet: Muncul di Atas Semua Aplikasi",
+                true,
+                None::<&str>,
+            )?;
+            let pet_desktop = MenuItem::with_id(
+                app,
+                "pet_desktop",
+                "Pet: Hanya di Desktop",
+                true,
+                None::<&str>,
+            )?;
+            let pet_off = MenuItem::with_id(
+                app,
+                "pet_off",
+                "Pet: Tidak Muncul (Nonaktif)",
+                true,
+                None::<&str>,
+            )?;
             let sep2 = PredefinedMenuItem::separator(app)?;
+            let sep_pet = PredefinedMenuItem::separator(app)?;
             let open_report = MenuItem::with_id(
                 app,
                 "open_report",
@@ -134,6 +190,10 @@ pub fn run() {
                     &pin_top,
                     &dock_toggle,
                     &sep2,
+                    &pet_top,
+                    &pet_desktop,
+                    &pet_off,
+                    &sep_pet,
                     &open_report,
                     &open_settings,
                     &reset_pos,
@@ -173,6 +233,38 @@ pub fn run() {
                         } else {
                             dock.dock_now(app);
                         }
+                    }
+                    "pet_top" => {
+                        let st = app.state::<AppStorage>();
+                        {
+                            let mut s = st.settings.lock().unwrap();
+                            s.pet_enabled = true;
+                            s.pet_pin_mode = "top".to_string();
+                            let _ = st.persist_settings(&s);
+                        }
+                        apply_pet_state(app, true, "top");
+                        let _ = app.emit("data-updated", "settings");
+                    }
+                    "pet_desktop" => {
+                        let st = app.state::<AppStorage>();
+                        {
+                            let mut s = st.settings.lock().unwrap();
+                            s.pet_enabled = true;
+                            s.pet_pin_mode = "desktop".to_string();
+                            let _ = st.persist_settings(&s);
+                        }
+                        apply_pet_state(app, true, "desktop");
+                        let _ = app.emit("data-updated", "settings");
+                    }
+                    "pet_off" => {
+                        let st = app.state::<AppStorage>();
+                        {
+                            let mut s = st.settings.lock().unwrap();
+                            s.pet_enabled = false;
+                            let _ = st.persist_settings(&s);
+                        }
+                        apply_pet_state(app, false, "top");
+                        let _ = app.emit("data-updated", "settings");
                     }
                     "open_report" => {
                         if let Some(win) = app.get_webview_window("manager") {
@@ -248,6 +340,18 @@ pub fn run() {
                 WindowEvent::CloseRequested { api, .. } => {
                     // Keep app alive in System Tray; hide instead of destroying window
                     api.prevent_close();
+                    if label == "todo" || label == "calendar" {
+                        window
+                            .app_handle()
+                            .state::<DesktopPinState>()
+                            .set_user_hidden(true);
+                    } else if label == "pet" {
+                        let st = window.app_handle().state::<AppStorage>();
+                        let mut s = st.settings.lock().unwrap();
+                        s.pet_enabled = false;
+                        let _ = st.persist_settings(&s);
+                        let _ = window.app_handle().emit("data-updated", "settings");
+                    }
                     let _ = window.hide();
                 }
                 _ => {}
@@ -290,6 +394,11 @@ pub fn run() {
             commands::sync_date_to_drive,
             commands::sync_range_to_drive,
             commands::open_url_in_browser,
+            commands::set_pet_enabled,
+            commands::move_pet_step,
+            commands::get_pet_position,
+            commands::set_pet_position,
+            commands::save_pet_position,
         ])
         .run(tauri::generate_context!())
         .expect("error while running KinerjaDesk");

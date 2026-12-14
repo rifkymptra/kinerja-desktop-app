@@ -916,3 +916,295 @@ select {
   border-color: var(--text-primary);
   box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.35);
 }
+
+/* ================= DESKTOP PET ================= */
+
+.pet-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 6px 8px 6px;
+  gap: 4px;
+  background: transparent;
+}
+
+.pet-bubble-slot {
+  width: 100%;
+  min-height: 76px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pet-bubble {
+  position: relative;
+  max-width: 230px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: rgba(var(--bg-rgb), 0.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+  animation: petBubblePop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pet-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 10px;
+  height: 10px;
+  background: rgba(var(--bg-rgb), 0.92);
+  border-right: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.45);
+}
+
+.pet-actor {
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pet-actor:active {
+  cursor: grabbing;
+}
+
+.pet-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(var(--bg-rgb), 0.82);
+  border: 1px solid var(--border-color);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.pet-controls.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.pet-ctrl-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.pet-ctrl-btn:hover {
+  background: rgba(var(--surface-hover-rgb), 0.85);
+  color: var(--text-primary);
+}
+.pet-ctrl-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.pet-ctrl-btn.danger:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* Pet SVG Micro-Animations */
+.pet-svg .pet-tail {
+  transform-origin: 86px 88px;
+  animation: petTailWag 2.6s ease-in-out infinite;
+}
+.pet-svg .pet-head {
+  transform-origin: 59px 62px;
+  animation: petHeadBreathe 3.4s ease-in-out infinite;
+}
+.pet-svg .pet-eyes-blink {
+  transform-origin: 59px 49px;
+  animation: petBlink 4.6s ease-in-out infinite;
+}
+.pet-mood-happy .pet-head,
+.pet-mood-happy svg {
+  animation: petBounce 0.55s ease-in-out infinite;
+}
+.pet-mood-petted svg {
+  animation: petPurr 0.38s ease-in-out infinite;
+}
+.pet-mood-panic svg {
+  animation: petShake 0.24s ease-in-out infinite;
+}
+.pet-mood-walk svg {
+  animation: petWalkBob 0.3s ease-in-out infinite;
+}
+.pet-mood-walk .pet-paw-l {
+  transform-origin: 46px 102px;
+  animation: petStepL 0.3s ease-in-out infinite;
+}
+.pet-mood-walk .pet-paw-r {
+  transform-origin: 70px 102px;
+  animation: petStepR 0.3s ease-in-out infinite;
+}
+.pet-mood-dragged svg {
+  transform-origin: 60px 25px;
+  animation: petDangle 0.28s ease-in-out infinite;
+}
+.pet-mood-dragged .pet-paw-l {
+  transform-origin: 46px 100px;
+  animation: petFlailL 0.16s ease-in-out infinite;
+}
+.pet-mood-dragged .pet-paw-r {
+  transform-origin: 70px 100px;
+  animation: petFlailR 0.16s ease-in-out infinite;
+}
+.pet-mood-dragged .pet-orange {
+  transform-origin: 60px 24px;
+  animation: petOrangeWobble 0.2s ease-in-out infinite;
+}
+.pet-mood-chill .pet-head {
+  animation: petSleepBreathe 3.8s ease-in-out infinite;
+}
+
+.pet-particle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-weight: 800;
+  pointer-events: none;
+  animation: petFloatUp 1.8s ease-in-out infinite;
+}
+.pet-zzz {
+  font-size: 12px;
+  color: #38bdf8;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.pet-hearts {
+  font-size: 13px;
+  color: #fb7185;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.pet-sparkles {
+  font-size: 13px;
+  color: #facc15;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.pet-alert {
+  font-size: 16px;
+  animation: petAlertBounce 0.32s ease-in-out infinite;
+}
+
+/* Pet Picker Grid inside Settings */
+.pet-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.pet-pick-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-subtle);
+  background: rgba(var(--bg-rgb), 0.35);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.pet-pick-card:hover {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  transform: translateY(-2px);
+}
+.pet-pick-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.24);
+}
+
+@keyframes petBubblePop {
+  from { opacity: 0; transform: translateY(6px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes petTailWag {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(9deg); }
+}
+@keyframes petHeadBreathe {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.5px); }
+}
+@keyframes petSleepBreathe {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(1.5px) rotate(-2deg); }
+}
+@keyframes petBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes petBounce {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes petPurr {
+  0%, 100% { transform: rotate(-2deg) scale(1.02); }
+  50% { transform: rotate(2deg) scale(1.04); }
+}
+@keyframes petShake {
+  0%, 100% { transform: translateX(0px); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+@keyframes petWalkBob {
+  0%, 100% { transform: translateY(0px) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+@keyframes petStepL {
+  0%, 100% { transform: translateY(0px) translateX(-2px); }
+  50% { transform: translateY(-4px) translateX(2px); }
+}
+@keyframes petStepR {
+  0%, 100% { transform: translateY(-4px) translateX(2px); }
+  50% { transform: translateY(0px) translateX(-2px); }
+}
+@keyframes petDangle {
+  0%, 100% { transform: rotate(-7deg) translateY(-2px); }
+  50% { transform: rotate(7deg) translateY(1px); }
+}
+@keyframes petFlailL {
+  0%, 100% { transform: rotate(-18deg) translateY(-2px); }
+  50% { transform: rotate(18deg) translateY(3px); }
+}
+@keyframes petFlailR {
+  0%, 100% { transform: rotate(18deg) translateY(3px); }
+  50% { transform: rotate(-18deg) translateY(-2px); }
+}
+@keyframes petOrangeWobble {
+  0%, 100% { transform: translateX(-2px) rotate(-10deg); }
+  50% { transform: translateX(2px) rotate(10deg); }
+}
+@keyframes petAlertBounce {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.22) translateY(-4px); }
+}
+@keyframes petFloatUp {
+  0% { opacity: 0; transform: translateY(6px); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px); }
+}

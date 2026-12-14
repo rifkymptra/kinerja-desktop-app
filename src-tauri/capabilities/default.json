@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capabilities for KinerjaDesk widgets and manager window",
-  "windows": ["todo", "calendar", "manager"],
+  "windows": ["todo", "calendar", "manager", "pet"],
   "permissions": [
     "core:default",
     "core:event:default",

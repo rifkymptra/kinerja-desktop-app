@@ -23,9 +23,11 @@ import {
   CloudOff,
   Eye,
   EyeOff,
+  Cat,
 } from 'lucide-react';
 import { api } from '../api';
 import { useSettingsAndDock } from '../hooks/useAppSync';
+import { PetCharacter, PET_CHARACTERS } from '../components/PetCharacter';
 import {
   formatDateLongID,
   formatDateShortID,
@@ -615,6 +617,195 @@ export const ManagerWindow: React.FC = () => {
         <div className="manager-body">
           {settings && (
             <div className="settings-grid">
+              {/* Desktop Pet Pendamping (Full Width) */}
+              <div className="settings-section" style={{ gridColumn: '1 / -1' }}>
+                <div className="setting-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                  <div className="settings-section-title">
+                    <Cat size={15} style={{ color: 'var(--accent)' }} />
+                    Desktop Pet Pendamping (Pengingat & Roasting Kerjaan)
+                  </div>
+                  <div className="pill-tabs" style={{ width: 390 }}>
+                    <button
+                      className={`pill-tab ${
+                        settings.petEnabled && settings.petPinMode === 'top' ? 'active' : ''
+                      }`}
+                      onClick={() => patchSettings({ petEnabled: true, petPinMode: 'top' })}
+                      title="Pet selalu terlihat di atas semua aplikasi"
+                    >
+                      Di Atas Aplikasi Lain
+                    </button>
+                    <button
+                      className={`pill-tab ${
+                        settings.petEnabled && settings.petPinMode === 'desktop' ? 'active' : ''
+                      }`}
+                      onClick={() => patchSettings({ petEnabled: true, petPinMode: 'desktop' })}
+                      title="Pet hanya muncul di layar Desktop (di belakang aplikasi kerja, tahan Show Desktop)"
+                    >
+                      Hanya di Desktop
+                    </button>
+                    <button
+                      className={`pill-tab ${!settings.petEnabled ? 'active' : ''}`}
+                      onClick={() => patchSettings({ petEnabled: false })}
+                      title="Sembunyikan pet sepenuhnya"
+                    >
+                      Tidak Muncul
+                    </button>
+                  </div>
+                </div>
+
+                {/* 5-Character Visual Picker */}
+                <div
+                  className="pet-picker-grid"
+                  style={{ opacity: settings.petEnabled ? 1 : 0.45, transition: 'opacity 0.2s' }}
+                >
+                  {PET_CHARACTERS.map((pet) => {
+                    const active = settings.petCharacter === pet.id;
+                    return (
+                      <button
+                        key={pet.id}
+                        type="button"
+                        className={`pet-pick-card ${active ? 'active' : ''}`}
+                        onClick={() => patchSettings({ petCharacter: pet.id })}
+                      >
+                        <PetCharacter character={pet.id} mood={active ? 'happy' : 'idle'} size={52} />
+                        <span style={{ fontSize: 11.5, fontWeight: 700 }}>{pet.name}</span>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            color: 'var(--text-muted)',
+                            textAlign: 'center',
+                            lineHeight: 1.25,
+                          }}
+                        >
+                          {pet.tagline}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 12,
+                    paddingTop: 2,
+                    opacity: settings.petEnabled ? 1 : 0.45,
+                    transition: 'opacity 0.2s',
+                  }}
+                >
+                  <div className="setting-row">
+                    <span>Gaya Bicara / Roasting</span>
+                    <div className="pill-tabs" style={{ width: 268 }}>
+                      <button
+                        className={`pill-tab ${settings.petRoastLevel === 'polite' ? 'active' : ''}`}
+                        onClick={() => patchSettings({ petRoastLevel: 'polite' })}
+                      >
+                        Sopan
+                      </button>
+                      <button
+                        className={`pill-tab ${settings.petRoastLevel === 'chill' ? 'active' : ''}`}
+                        onClick={() => patchSettings({ petRoastLevel: 'chill' })}
+                      >
+                        Santai
+                      </button>
+                      <button
+                        className={`pill-tab ${settings.petRoastLevel === 'savage' ? 'active' : ''}`}
+                        onClick={() => patchSettings({ petRoastLevel: 'savage' })}
+                      >
+                        Savage
+                      </button>
+                      <button
+                        className={`pill-tab ${settings.petRoastLevel === 'orator' ? 'active' : ''}`}
+                        onClick={() => patchSettings({ petRoastLevel: 'orator' })}
+                        title="Mode satir & meme orasi Indonesia"
+                      >
+                        Orator
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="setting-row">
+                    <span>Aktivitas Gerak</span>
+                    <div className="pill-tabs" style={{ width: 268 }}>
+                      <button
+                        className={`pill-tab ${(settings.petRoamMode ?? 'active') === 'active' ? 'active' : ''}`}
+                        onClick={() =>
+                          patchSettings({ petRoamMode: 'active', petRoam: true })
+                        }
+                      >
+                        Selalu Jalan
+                      </button>
+                      <button
+                        className={`pill-tab ${settings.petRoamMode === 'periodic' ? 'active' : ''}`}
+                        onClick={() =>
+                          patchSettings({ petRoamMode: 'periodic', petRoam: true })
+                        }
+                      >
+                        Berkala
+                      </button>
+                      <button
+                        className={`pill-tab ${settings.petRoamMode === 'still' ? 'active' : ''}`}
+                        onClick={() =>
+                          patchSettings({ petRoamMode: 'still', petRoam: false })
+                        }
+                      >
+                        Diam Santai
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="setting-row" style={{ gridColumn: '1 / -1' }}>
+                    <span>
+                      {settings.petRoamMode === 'periodic'
+                        ? 'Interval Jalan & Nyeletuk'
+                        : 'Interval Nyeletuk Otomatis'}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {settings.petRoamMode === 'periodic' && (
+                        <select
+                          className="select"
+                          style={{ width: 112, padding: '4px 8px', fontSize: 11.5 }}
+                          value={settings.petRoamIntervalMinutes ?? 2}
+                          onChange={(e) =>
+                            patchSettings({
+                              petRoamIntervalMinutes: parseInt(e.target.value, 10) || 2,
+                            })
+                          }
+                          title="Interval jalan berkala"
+                        >
+                          <option value={1}>Jalan 1 mnt</option>
+                          <option value={2}>Jalan 2 mnt</option>
+                          <option value={5}>Jalan 5 mnt</option>
+                          <option value={10}>Jalan 10 mnt</option>
+                        </select>
+                      )}
+                      <select
+                        className="select"
+                        style={{ width: 125, padding: '4px 8px', fontSize: 11.5 }}
+                        value={settings.petRemindMinutes}
+                        onChange={(e) =>
+                          patchSettings({ petRemindMinutes: parseInt(e.target.value, 10) || 25 })
+                        }
+                        title="Interval pengingat/roasting otomatis"
+                      >
+                        <option value={10}>Roast 10 mnt</option>
+                        <option value={25}>Roast 25 mnt</option>
+                        <option value={45}>Roast 45 mnt</option>
+                        <option value={60}>Roast 1 jam</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                  Tip interaksi: <strong>Klik pet</strong> untuk mengelus / mancing celetukan,{' '}
+                  <strong>seret</strong> untuk melihat ekspresi protesnya, atau klik pet lalu tekan{' '}
+                  <strong>Panah / WASD</strong> (tahan Shift untuk lari cepat) untuk menggerakkannya
+                  sendiri!
+                </div>
+              </div>
+
               {/* Google Drive OAuth2 Integration (Full Width) */}
               <div className="settings-section" style={{ gridColumn: '1 / -1' }}>
                 <div

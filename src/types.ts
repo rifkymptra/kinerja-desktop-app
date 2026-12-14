@@ -38,6 +38,16 @@ export interface WindowBounds {
   height: number;
 }
 
+export type PetCharacterId =
+  | 'orange-cat'
+  | 'black-cat'
+  | 'white-cat'
+  | 'spotted-cat'
+  | 'capybara';
+
+export type PetRoastLevel = 'polite' | 'chill' | 'savage' | 'orator';
+export type PetRoamMode = 'active' | 'periodic' | 'still';
+
 export interface AppSettings {
   theme: 'dark' | 'light';
   opacity: number;
@@ -56,6 +66,14 @@ export interface AppSettings {
   googleClientSecret: string;
   autoUploadDrive: boolean;
   autoShareDriveLink: boolean;
+  petEnabled: boolean;
+  petCharacter: PetCharacterId;
+  petRoastLevel: PetRoastLevel;
+  petPinMode: 'top' | 'desktop';
+  petRoam: boolean;
+  petRoamMode: PetRoamMode;
+  petRoamIntervalMinutes: number;
+  petRemindMinutes: number;
 }
 
 export interface DriveStatus {

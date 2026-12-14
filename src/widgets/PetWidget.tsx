@@ -1,0 +1,564 @@
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { MessageCircle, Footprints, Pin, PinOff, Settings, X } from 'lucide-react';
+import { api } from '../api';
+import { useSettingsAndDock } from '../hooks/useAppSync';
+import { PetCharacter, type PetMood } from '../components/PetCharacter';
+import {
+  evaluateWorkComment,
+  getCelebrationComment,
+  getDraggedComment,
+  getDroppedComment,
+  getEvidenceUploadedComment,
+  getPettedComment,
+} from '../utils/petDialogues';
+import { todayISO } from '../utils/date';
+import type { ActivityItem, PetRoamMode, TodoItem } from '../types';
+
+const ROAM_MODE_LABEL: Record<PetRoamMode, string> = {
+  active: 'Mode: Selalu Jalan (klik untuk ganti ke Berkala)',
+  periodic: 'Mode: Jalan Berkala (klik untuk ganti ke Diam Santai)',
+  still: 'Mode: Diam Santai (klik untuk ganti ke Selalu Jalan)',
+};
+
+export const PetWidget: React.FC = () => {
+  const { settings } = useSettingsAndDock();
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [todayEvidenceCount, setTodayEvidenceCount] = useState(0);
+
+  const [mood, setMood] = useState<PetMood>('idle');
+  const [bubble, setBubble] = useState<string | null>(null);
+  const [facingLeft, setFacingLeft] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+
+  const prevDoneCountRef = useRef<number | null>(null);
+  const bubbleTimerRef = useRef<number | null>(null);
+  const moodTimerRef = useRef<number | null>(null);
+  const keyWalkTimerRef = useRef<number | null>(null);
+  const clickToggleRef = useRef(0);
+  const isHoveredRef = useRef(false);
+  const isActorHoveredRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const isManualMovingRef = useRef(false);
+  const todosRef = useRef<TodoItem[]>([]);
+  const activitiesRef = useRef<ActivityItem[]>([]);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startScreenX: number;
+    startScreenY: number;
+    startWinX: number;
+    startWinY: number;
+    ready: boolean;
+  } | null>(null);
+  const dragRafRef = useRef<number | null>(null);
+  const pendingDragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const didDragRef = useRef(false);
+
+  isHoveredRef.current = isHovered;
+  todosRef.current = todos;
+  activitiesRef.current = activities;
+
+  const character = settings?.petCharacter ?? 'orange-cat';
+  const roastLevel = settings?.petRoastLevel ?? 'orator';
+  const roamMode: PetRoamMode =
+    settings?.petRoamMode ?? (settings?.petRoam === false ? 'still' : 'active');
+  const roamIntervalMinutes = Math.max(1, settings?.petRoamIntervalMinutes ?? 2);
+  const remindMinutes = Math.max(5, settings?.petRemindMinutes ?? 25);
+
+  const computeBaseMood = useCallback(
+    (todoList: TodoItem[], actList: ActivityItem[]): PetMood => {
+      const active = todoList.filter((t) => !t.completed);
+      const high = active.filter((t) => t.priority === 'high');
+      const todayActs = actList.filter((a) => a.date === todayISO());
+      const hour = new Date().getHours();
+
+      if (high.length >= 3) return 'panic';
+      if (high.length >= 2 || (hour >= 14 && todayActs.length === 0)) return 'judging';
+      if (active.length === 0) return 'chill';
+      return 'idle';
+    },
+    []
+  );
+
+  const showReaction = useCallback(
+    (nextMood: PetMood, message: string, durationMs = 7500) => {
+      setMood(nextMood);
+      setBubble(message);
+
+      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+      if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+
+      bubbleTimerRef.current = window.setTimeout(() => {
+        setBubble(null);
+      }, durationMs);
+
+      moodTimerRef.current = window.setTimeout(() => {
+        setMood((cur) => (cur === nextMood ? computeBaseMood(todos, activities) : cur));
+      }, Math.min(durationMs, 5500));
+    },
+    [todos, activities, computeBaseMood]
+  );
+
+  const refreshWorkData = useCallback(
+    async (triggerKind?: string) => {
+      try {
+        const [tList, aList, folder] = await Promise.all([
+          api.getTodos(),
+          api.getActivities(),
+          api.getDateFolderInfo(todayISO()).catch(() => null),
+        ]);
+        const evCount = folder?.files.length ?? 0;
+        const doneCount = tList.filter((t) => t.completed).length;
+
+        setTodos(tList);
+        setActivities(aList);
+        setTodayEvidenceCount(evCount);
+
+        if (
+          triggerKind === 'todos' &&
+          prevDoneCountRef.current !== null &&
+          doneCount > prevDoneCountRef.current
+        ) {
+          const remaining = tList.filter((t) => !t.completed).length;
+          const celeb = getCelebrationComment(roastLevel, remaining);
+          showReaction(celeb.mood, celeb.message, 6500);
+        } else if (triggerKind === 'evidence') {
+          const evMsg = getEvidenceUploadedComment(roastLevel);
+          showReaction(evMsg.mood, evMsg.message, 6000);
+        } else if (prevDoneCountRef.current === null) {
+          setMood(computeBaseMood(tList, aList));
+        }
+
+        prevDoneCountRef.current = doneCount;
+      } catch {
+        // ignore transient read errors
+      }
+    },
+    [roastLevel, showReaction, computeBaseMood]
+  );
+
+  useEffect(() => {
+    refreshWorkData();
+    let unlisten: (() => void) | undefined;
+    api
+      .onDataUpdated((kind) => {
+        if (kind === 'todos' || kind === 'activities' || kind === 'evidence') {
+          refreshWorkData(kind);
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => unlisten?.();
+  }, [refreshWorkData]);
+
+  // Brief greeting shortly after startup
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const reaction = evaluateWorkComment({
+        todos,
+        activities,
+        todayEvidenceCount,
+        character,
+        roastLevel,
+      });
+      showReaction(reaction.mood, reaction.message, 7500);
+    }, 2200);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Periodic work-aware reminders / satire roasting
+  useEffect(() => {
+    const intervalMs = remindMinutes * 60 * 1000;
+    const id = window.setInterval(() => {
+      if (isHoveredRef.current || isDraggingRef.current) return;
+      const reaction = evaluateWorkComment({
+        todos,
+        activities,
+        todayEvidenceCount,
+        character,
+        roastLevel,
+      });
+      showReaction(reaction.mood, reaction.message, 8500);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [todos, activities, todayEvidenceCount, character, roastLevel, remindMinutes, showReaction]);
+
+  // Clear stuck hover states whenever the Pet window loses focus
+  useEffect(() => {
+    const onBlur = () => {
+      setIsHovered(false);
+      isActorHoveredRef.current = false;
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, []);
+
+  // 3-Mode Autonomous Movement Engine: active | periodic | still
+  useEffect(() => {
+    if (roamMode === 'still') return;
+
+    let cancelled = false;
+    let dir: 1 | -1 = Math.random() > 0.5 ? 1 : -1;
+
+    const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
+    const loop = async () => {
+      // Start walking almost immediately in active mode so the user sees it right away!
+      await sleep(roamMode === 'active' ? 600 : roamIntervalMinutes * 60 * 1000);
+
+      while (!cancelled) {
+        if (isActorHoveredRef.current || isDraggingRef.current || isManualMovingRef.current) {
+          await sleep(300);
+          continue;
+        }
+
+        // Occasionally switch walk direction for natural movement
+        if (Math.random() < 0.4) {
+          dir = dir === 1 ? -1 : 1;
+        }
+        setFacingLeft(dir === -1);
+        setMood('walk');
+
+        const steps =
+          roamMode === 'active'
+            ? 50 + Math.floor(Math.random() * 55)
+            : 36 + Math.floor(Math.random() * 36);
+        const stepPx = roamMode === 'active' ? 4 : 3;
+        const frameMs = roamMode === 'active' ? 36 : 46;
+
+        for (let i = 0; i < steps; i++) {
+          if (
+            cancelled ||
+            isActorHoveredRef.current ||
+            isDraggingRef.current ||
+            isManualMovingRef.current
+          ) {
+            break;
+          }
+          try {
+            const hitEdge = await api.movePetStep(dir * stepPx, 0);
+            if (hitEdge) {
+              dir = dir === 1 ? -1 : 1;
+              setFacingLeft(dir === -1);
+            }
+          } catch {
+            // Keep loop alive even if a transient IPC error happens
+            await sleep(250);
+          }
+          await sleep(frameMs);
+        }
+
+        if (!cancelled && !isDraggingRef.current && !isManualMovingRef.current) {
+          // Occasional cute happy hop between walks in active mode!
+          if (roamMode === 'active' && Math.random() < 0.25) {
+            setMood('happy');
+            await sleep(800);
+          }
+          setMood(computeBaseMood(todosRef.current, activitiesRef.current));
+          api.savePetPosition().catch(() => {});
+        }
+
+        if (cancelled) break;
+
+        // Rest duration depends on selected roamMode
+        const restMs =
+          roamMode === 'active'
+            ? 1200 + Math.random() * 1600
+            : roamIntervalMinutes * 60 * 1000;
+        await sleep(restMs);
+      }
+    };
+
+    loop();
+    return () => {
+      cancelled = true;
+    };
+  }, [roamMode, roamIntervalMinutes, computeBaseMood]);
+
+  // Manual Arrow / WASD movement when the Pet window is focused (zero global hook conflicts!)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isDraggingRef.current) return;
+      const speed = e.shiftKey ? 18 : 10;
+      let dx = 0;
+      let dy = 0;
+
+      switch (e.key) {
+        case 'ArrowLeft':
+        case 'a':
+        case 'A':
+          dx = -speed;
+          setFacingLeft(true);
+          break;
+        case 'ArrowRight':
+        case 'd':
+        case 'D':
+          dx = speed;
+          setFacingLeft(false);
+          break;
+        case 'ArrowUp':
+        case 'w':
+        case 'W':
+          dy = -speed;
+          break;
+        case 'ArrowDown':
+        case 's':
+        case 'S':
+          dy = speed;
+          break;
+        default:
+          return;
+      }
+
+      e.preventDefault();
+      isManualMovingRef.current = true;
+      setMood('walk');
+      api.movePetStep(dx, dy).catch(() => {});
+
+      if (keyWalkTimerRef.current) window.clearTimeout(keyWalkTimerRef.current);
+      keyWalkTimerRef.current = window.setTimeout(() => {
+        isManualMovingRef.current = false;
+        setMood(computeBaseMood(todos, activities));
+        api.savePetPosition().catch(() => {});
+      }, 360);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [todos, activities, computeBaseMood]);
+
+  const speakWorkStatus = () => {
+    const reaction = evaluateWorkComment({
+      todos,
+      activities,
+      todayEvidenceCount,
+      character,
+      roastLevel,
+    });
+    showReaction(reaction.mood, reaction.message, 8000);
+  };
+
+  const handlePetClick = () => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
+    clickToggleRef.current += 1;
+    if (clickToggleRef.current % 2 === 1) {
+      speakWorkStatus();
+    } else {
+      const petted = getPettedComment(character, roastLevel);
+      showReaction(petted.mood, petted.message, 5500);
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    didDragRef.current = false;
+
+    const session = {
+      pointerId: e.pointerId,
+      startScreenX: e.screenX,
+      startScreenY: e.screenY,
+      startWinX: 0,
+      startWinY: 0,
+      ready: false,
+    };
+    dragSessionRef.current = session;
+
+    api.getPetPosition().then((pos) => {
+      if (dragSessionRef.current === session && pos) {
+        session.startWinX = pos[0];
+        session.startWinY = pos[1];
+        session.ready = true;
+      }
+    });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || !session.ready) return;
+
+    const dx = e.screenX - session.startScreenX;
+    const dy = e.screenY - session.startScreenY;
+
+    if (!isDraggingRef.current) {
+      if (Math.abs(dx) <= 5 && Math.abs(dy) <= 5) return;
+      // Just entered active drag! Show dramatic protest face & bubble for the ENTIRE drag!
+      isDraggingRef.current = true;
+      didDragRef.current = true;
+
+      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+      if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+      const dragReaction = getDraggedComment(roastLevel);
+      setMood('dragged');
+      setBubble(dragReaction.message);
+    }
+
+    pendingDragPosRef.current = {
+      x: session.startWinX + dx,
+      y: session.startWinY + dy,
+    };
+
+    if (dragRafRef.current === null) {
+      dragRafRef.current = window.requestAnimationFrame(() => {
+        dragRafRef.current = null;
+        const p = pendingDragPosRef.current;
+        if (p) {
+          pendingDragPosRef.current = null;
+          api.setPetPosition(p.x, p.y).catch(() => {});
+        }
+      });
+    }
+  };
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const session = dragSessionRef.current;
+    if (!session) return;
+    if (e.currentTarget.hasPointerCapture(session.pointerId)) {
+      e.currentTarget.releasePointerCapture(session.pointerId);
+    }
+    dragSessionRef.current = null;
+
+    if (dragRafRef.current !== null) {
+      window.cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+    if (pendingDragPosRef.current) {
+      const p = pendingDragPosRef.current;
+      pendingDragPosRef.current = null;
+      api.setPetPosition(p.x, p.y).catch(() => {});
+    }
+
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      api.savePetPosition().catch(() => {});
+      const dropReaction = getDroppedComment(roastLevel);
+      showReaction(dropReaction.mood, dropReaction.message, 4500);
+    }
+  };
+
+  const togglePetPinMode = async () => {
+    if (!settings) return;
+    const nextPin = settings.petPinMode === 'top' ? 'desktop' : 'top';
+    await api.updateSettings({ ...settings, petEnabled: true, petPinMode: nextPin });
+    showReaction(
+      'idle',
+      nextPin === 'top'
+        ? 'Oke, saya standby di atas semua aplikasi!'
+        : 'Siap, saya nongkrong di desktop aja ya~',
+      3500
+    );
+  };
+
+  const cycleRoamMode = async () => {
+    if (!settings) return;
+    const nextMode: PetRoamMode =
+      roamMode === 'active' ? 'periodic' : roamMode === 'periodic' ? 'still' : 'active';
+    await api.updateSettings({
+      ...settings,
+      petRoam: nextMode !== 'still',
+      petRoamMode: nextMode,
+    });
+    const modeMsg: Record<PetRoamMode, string> = {
+      active: 'Mode jalan aktif! Siap keliling desktop! 🐾',
+      periodic: `Mode jalan berkala (tiap ${roamIntervalMinutes} menit) aktif.`,
+      still: 'Oke, saya duduk santai di sini saja~',
+    };
+    showReaction(nextMode === 'still' ? 'chill' : 'happy', modeMsg[nextMode], 3500);
+  };
+
+  return (
+    <div
+      className="pet-stage"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        isActorHoveredRef.current = false;
+      }}
+    >
+      {/* Speech Bubble */}
+      <div className="pet-bubble-slot">
+        {bubble && (
+          <div
+            className="pet-bubble"
+            onClick={() => setBubble(null)}
+            title="Klik untuk menutup pesan"
+          >
+            {bubble}
+          </div>
+        )}
+      </div>
+
+      {/* Interactive Character */}
+      <div
+        className="pet-actor"
+        onMouseEnter={() => {
+          isActorHoveredRef.current = true;
+        }}
+        onMouseLeave={() => {
+          isActorHoveredRef.current = false;
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        onClick={handlePetClick}
+        title="Klik untuk interaksi • Seret untuk pindah • Klik lalu tekan Panah/WASD untuk menggerakkan"
+      >
+        <PetCharacter
+          character={character}
+          mood={mood}
+          facingLeft={facingLeft}
+          size={104}
+        />
+      </div>
+
+      {/* Subtle Hover Controls */}
+      <div className={`pet-controls ${isHovered ? 'visible' : ''}`}>
+        <button
+          className="pet-ctrl-btn"
+          onClick={speakWorkStatus}
+          title="Cek status kerjaan / roasting sekarang"
+        >
+          <MessageCircle size={12} />
+        </button>
+        <button
+          className={`pet-ctrl-btn ${roamMode !== 'still' ? 'active' : ''}`}
+          onClick={cycleRoamMode}
+          title={ROAM_MODE_LABEL[roamMode]}
+        >
+          <Footprints size={12} />
+        </button>
+        <button
+          className={`pet-ctrl-btn ${settings?.petPinMode === 'top' ? 'active' : ''}`}
+          onClick={togglePetPinMode}
+          title={
+            settings?.petPinMode === 'top'
+              ? 'Sedang tampil di atas aplikasi lain (klik untuk pindah ke Desktop saja)'
+              : 'Sedang hanya di Desktop (klik untuk tampil di atas aplikasi lain)'
+          }
+        >
+          {settings?.petPinMode === 'top' ? <Pin size={12} /> : <PinOff size={12} />}
+        </button>
+        <button
+          className="pet-ctrl-btn"
+          onClick={() => api.openManagerWindow('settings')}
+          title="Ganti karakter & pengaturan pet"
+        >
+          <Settings size={12} />
+        </button>
+        <button
+          className="pet-ctrl-btn danger"
+          onClick={() => api.setPetEnabled(false)}
+          title="Nonaktifkan Pet (tidak muncul sama sekali)"
+        >
+          <X size={12} />
+        </button>
+      </div>
+    </div>
+  );
+};
