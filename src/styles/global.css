@@ -1051,15 +1051,30 @@ select {
   animation: petShake 0.24s ease-in-out infinite;
 }
 .pet-mood-walk svg {
-  animation: petWalkBob 0.3s ease-in-out infinite;
+  animation: petWalkBob 0.34s ease-in-out infinite;
 }
 .pet-mood-walk .pet-paw-l {
   transform-origin: 46px 102px;
-  animation: petStepL 0.3s ease-in-out infinite;
+  animation: petStepL 0.34s ease-in-out infinite;
 }
 .pet-mood-walk .pet-paw-r {
   transform-origin: 70px 102px;
-  animation: petStepR 0.3s ease-in-out infinite;
+  animation: petStepR 0.34s ease-in-out infinite;
+}
+.pet-mood-climb svg {
+  animation: petClimbShimmy 0.38s ease-in-out infinite;
+}
+.pet-mood-climb .pet-paw-l {
+  transform-origin: 46px 100px;
+  animation: petClimbPawL 0.38s ease-in-out infinite;
+}
+.pet-mood-climb .pet-paw-r {
+  transform-origin: 70px 100px;
+  animation: petClimbPawR 0.38s ease-in-out infinite;
+}
+.pet-mood-hop svg {
+  transform-origin: 60px 104px;
+  animation: petHopSquash 0.48s cubic-bezier(0.28, 0.84, 0.42, 1) infinite;
 }
 .pet-mood-dragged svg {
   transform-origin: 60px 25px;
@@ -1182,6 +1197,22 @@ select {
 @keyframes petStepR {
   0%, 100% { transform: translateY(-4px) translateX(2px); }
   50% { transform: translateY(0px) translateX(-2px); }
+}
+@keyframes petClimbShimmy {
+  0%, 100% { transform: translateY(0px) translateX(-1.5px); }
+  50% { transform: translateY(-3px) translateX(1.5px); }
+}
+@keyframes petClimbPawL {
+  0%, 100% { transform: translateY(-7px) rotate(-14deg); }
+  50% { transform: translateY(2px) rotate(8deg); }
+}
+@keyframes petClimbPawR {
+  0%, 100% { transform: translateY(2px) rotate(8deg); }
+  50% { transform: translateY(-7px) rotate(-14deg); }
+}
+@keyframes petHopSquash {
+  0%, 100% { transform: translateY(0px) scaleX(1.06) scaleY(0.93); }
+  45% { transform: translateY(-10px) scaleX(0.93) scaleY(1.08); }
 }
 @keyframes petDangle {
   0%, 100% { transform: rotate(-7deg) translateY(-2px); }

@@ -12,7 +12,7 @@ import {
   getPettedComment,
 } from '../utils/petDialogues';
 import { todayISO } from '../utils/date';
-import type { ActivityItem, PetRoamMode, TodoItem } from '../types';
+import type { ActivityItem, PetMoveResult, PetRoamMode, TodoItem } from '../types';
 
 const ROAM_MODE_LABEL: Record<PetRoamMode, string> = {
   active: 'Mode: Selalu Jalan (klik untuk ganti ke Berkala)',
@@ -29,6 +29,7 @@ export const PetWidget: React.FC = () => {
   const [mood, setMood] = useState<PetMood>('idle');
   const [bubble, setBubble] = useState<string | null>(null);
   const [facingLeft, setFacingLeft] = useState(false);
+  const [tiltDeg, setTiltDeg] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
 
   const prevDoneCountRef = useRef<number | null>(null);
@@ -197,77 +198,226 @@ export const PetWidget: React.FC = () => {
     return () => window.removeEventListener('blur', onBlur);
   }, []);
 
-  // 3-Mode Autonomous Movement Engine: active | periodic | still
+  // Natural 2D Movement Engine: diagonal stroll, screen climbing, playful hops, curious look-around
   useEffect(() => {
-    if (!petEnabled || roamMode === 'still') return;
+    if (!petEnabled || roamMode === 'still') {
+      setTiltDeg(0);
+      return;
+    }
 
     let cancelled = false;
-    let dir: 1 | -1 = Math.random() > 0.5 ? 1 : -1;
+    let dirX: 1 | -1 = Math.random() > 0.5 ? 1 : -1;
+    let lastEdge: PetMoveResult = {
+      hitX: false,
+      hitY: false,
+      atLeft: false,
+      atRight: false,
+      atTop: false,
+      atBottom: false,
+    };
 
     const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+    const interrupted = () =>
+      cancelled ||
+      document.hidden ||
+      isActorHoveredRef.current ||
+      isDraggingRef.current ||
+      isManualMovingRef.current;
+
+    const stepSafe = async (dx: number, dy: number): Promise<PetMoveResult | null> => {
+      try {
+        const res = await api.movePetStep(Math.round(dx), Math.round(dy));
+        lastEdge = res;
+        return res;
+      } catch {
+        await sleep(350);
+        return null;
+      }
+    };
 
     const loop = async () => {
       // Brief grace period on startup so all widgets render smoothly first
       await sleep(roamMode === 'active' ? 1600 : roamIntervalMinutes * 60 * 1000);
 
       while (!cancelled) {
-        if (isActorHoveredRef.current || isDraggingRef.current || isManualMovingRef.current) {
-          await sleep(350);
+        if (interrupted()) {
+          setTiltDeg(0);
+          await sleep(600);
           continue;
         }
 
-        // Occasionally switch walk direction for natural movement
-        if (Math.random() < 0.4) {
-          dir = dir === 1 ? -1 : 1;
+        const frameMs = roamMode === 'active' ? 68 : 78;
+
+        // Choose organic behavior based on current screen position
+        type Behavior = 'stroll2d' | 'climb' | 'hop' | 'look_around' | 'descend';
+        let behavior: Behavior = 'stroll2d';
+        const r = Math.random();
+
+        if ((lastEdge.atLeft || lastEdge.atRight) && !lastEdge.atTop && r < 0.62) {
+          // Perched by left/right screen edge -> climb up the monitor wall!
+          behavior = 'climb';
+        } else if (lastEdge.atTop) {
+          behavior = r < 0.65 ? 'descend' : 'stroll2d';
+        } else if (r < 0.42) {
+          behavior = 'stroll2d';
+        } else if (r < 0.64 && !lastEdge.atTop) {
+          behavior = 'climb';
+        } else if (r < 0.8) {
+          behavior = 'hop';
+        } else if (r < 0.92) {
+          behavior = 'look_around';
+        } else {
+          behavior = lastEdge.atBottom ? 'climb' : 'descend';
         }
-        setFacingLeft(dir === -1);
-        setMood('walk');
 
-        const steps =
-          roamMode === 'active'
-            ? 38 + Math.floor(Math.random() * 44)
-            : 28 + Math.floor(Math.random() * 28);
-        const stepPx = roamMode === 'active' ? 5 : 3;
-        const frameMs = roamMode === 'active' ? 55 : 65;
-
-        for (let i = 0; i < steps; i++) {
-          if (
-            cancelled ||
-            isActorHoveredRef.current ||
-            isDraggingRef.current ||
-            isManualMovingRef.current
-          ) {
-            break;
+        if (behavior === 'look_around') {
+          setTiltDeg(0);
+          setMood('idle');
+          setFacingLeft(true);
+          await sleep(550);
+          if (!interrupted()) {
+            setFacingLeft(false);
+            await sleep(550);
           }
-          try {
-            const hitEdge = await api.movePetStep(dir * stepPx, 0);
-            if (hitEdge) {
-              dir = dir === 1 ? -1 : 1;
-              setFacingLeft(dir === -1);
+          if (!interrupted() && Math.random() < 0.5) {
+            setFacingLeft(true);
+            await sleep(400);
+          }
+        } else if (behavior === 'climb') {
+          // Climb up along screen edge OR diagonally upward like a playful cat!
+          const alongWall = lastEdge.atLeft || lastEdge.atRight;
+          if (lastEdge.atLeft) {
+            setFacingLeft(true);
+            dirX = -1;
+          } else if (lastEdge.atRight) {
+            setFacingLeft(false);
+            dirX = 1;
+          } else {
+            if (Math.random() < 0.45) dirX = dirX === 1 ? -1 : 1;
+            setFacingLeft(dirX === -1);
+          }
+
+          setMood('climb');
+          setTiltDeg(alongWall ? -24 : -18);
+
+          const steps = 22 + Math.floor(Math.random() * 26);
+          for (let i = 0; i < steps; i++) {
+            if (interrupted()) break;
+            // Ease-in & ease-out climb speed
+            const t = i / steps;
+            const speedFactor = 0.55 + 0.65 * Math.sin(Math.PI * t);
+            const dy = -(3.4 * speedFactor);
+            const dx = alongWall
+              ? Math.sin(i * 0.45) * 0.8
+              : dirX * (2.2 * speedFactor);
+
+            const res = await stepSafe(dx, dy);
+            if (res?.hitY || res?.atTop) break;
+            if (res?.hitX) {
+              dirX = dirX === 1 ? -1 : 1;
+              setFacingLeft(dirX === -1);
             }
-          } catch {
-            // Keep loop alive even if a transient IPC error happens
-            await sleep(250);
+            await sleep(frameMs);
           }
-          await sleep(frameMs);
+        } else if (behavior === 'hop') {
+          // 2-3 playful parabolic hops!
+          if (Math.random() < 0.45) dirX = dirX === 1 ? -1 : 1;
+          if (lastEdge.atLeft) dirX = 1;
+          if (lastEdge.atRight) dirX = -1;
+          setFacingLeft(dirX === -1);
+          setMood('hop');
+
+          const hopCount = 2 + Math.floor(Math.random() * 2);
+          for (let h = 0; h < hopCount; h++) {
+            if (interrupted()) break;
+            const arcSteps = 10;
+            for (let s = 0; s < arcSteps; s++) {
+              if (interrupted()) break;
+              // Parabolic arc: go up on first half, descend on second half
+              const phase = (s + 0.5) / arcSteps;
+              const dy = (phase - 0.5) * 11; // negative first (up), positive second (down)
+              const dx = dirX * 4.2;
+              setTiltDeg(dy < 0 ? -12 : 9);
+              const res = await stepSafe(dx, dy);
+              if (res?.hitX) {
+                dirX = dirX === 1 ? -1 : 1;
+                setFacingLeft(dirX === -1);
+              }
+              await sleep(62);
+            }
+            setTiltDeg(0);
+            await sleep(220);
+          }
+        } else {
+          // Smooth organic 2D stroll or gentle diagonal descent with ease-in/out & gentle curve
+          if (Math.random() < 0.42) dirX = dirX === 1 ? -1 : 1;
+          if (lastEdge.atLeft) dirX = 1;
+          if (lastEdge.atRight) dirX = -1;
+          setFacingLeft(dirX === -1);
+          setMood('walk');
+
+          // Pick a natural slope angle: mostly gentle diagonal, or downward if descending
+          let slope = (Math.random() - 0.5) * 1.1; // ~ -0.55..+0.55
+          if (behavior === 'descend') {
+            slope = 0.35 + Math.random() * 0.55; // definitely moving downward
+          } else if (lastEdge.atBottom && slope > 0) {
+            slope = -Math.abs(slope) * 0.8; // drift slightly upward away from taskbar
+          }
+
+          const steps =
+            roamMode === 'active'
+              ? 30 + Math.floor(Math.random() * 34)
+              : 24 + Math.floor(Math.random() * 24);
+          const baseSpeed = roamMode === 'active' ? 4.4 : 3.4;
+          const waveFreq = 0.14 + Math.random() * 0.1;
+
+          for (let i = 0; i < steps; i++) {
+            if (interrupted()) break;
+            // Smooth ease-in -> steady cruise -> gentle ease-out before stopping
+            const t = i / steps;
+            const ease =
+              t < 0.16
+                ? 0.45 + (t / 0.16) * 0.55
+                : t > 0.82
+                  ? 0.45 + ((1 - t) / 0.18) * 0.55
+                  : 1.0;
+
+            const dx = dirX * baseSpeed * ease;
+            const wave = Math.sin(i * waveFreq) * 1.1;
+            const dy = baseSpeed * slope * ease + wave;
+
+            // Subtle natural uphill / downhill body tilt
+            const tilt = Math.max(-14, Math.min(12, dy * 2.4));
+            setTiltDeg(tilt);
+
+            const res = await stepSafe(dx, dy);
+            if (res?.hitX) {
+              dirX = dirX === 1 ? -1 : 1;
+              setFacingLeft(dirX === -1);
+            }
+            if (res?.hitY) {
+              slope = -slope * 0.7;
+            }
+            await sleep(frameMs);
+          }
         }
+
+        setTiltDeg(0);
 
         if (!cancelled && !isDraggingRef.current && !isManualMovingRef.current) {
-          // Occasional cute happy hop between walks in active mode!
-          if (roamMode === 'active' && Math.random() < 0.25) {
+          if (roamMode === 'active' && behavior !== 'look_around' && Math.random() < 0.2) {
             setMood('happy');
             await sleep(800);
           }
           setMood(computeBaseMood(todosRef.current, activitiesRef.current));
-          api.savePetPosition().catch(() => {});
         }
 
         if (cancelled) break;
 
-        // Rest duration depends on selected roamMode
+        // Natural varied rest between movements
         const restMs =
           roamMode === 'active'
-            ? 1200 + Math.random() * 1600
+            ? 2400 + Math.random() * 3200
             : roamIntervalMinutes * 60 * 1000;
         await sleep(restMs);
       }
@@ -276,6 +426,7 @@ export const PetWidget: React.FC = () => {
     loop();
     return () => {
       cancelled = true;
+      setTiltDeg(0);
     };
   }, [petEnabled, roamMode, roamIntervalMinutes, computeBaseMood]);
 
@@ -316,20 +467,30 @@ export const PetWidget: React.FC = () => {
 
       e.preventDefault();
       isManualMovingRef.current = true;
-      setMood('walk');
+      if (dy < 0) {
+        setMood('climb');
+        setTiltDeg(-18);
+      } else if (dy > 0) {
+        setMood('walk');
+        setTiltDeg(10);
+      } else {
+        setMood('walk');
+        setTiltDeg(0);
+      }
       api.movePetStep(dx, dy).catch(() => {});
 
       if (keyWalkTimerRef.current) window.clearTimeout(keyWalkTimerRef.current);
       keyWalkTimerRef.current = window.setTimeout(() => {
         isManualMovingRef.current = false;
-        setMood(computeBaseMood(todos, activities));
+        setTiltDeg(0);
+        setMood(computeBaseMood(todosRef.current, activitiesRef.current));
         api.savePetPosition().catch(() => {});
       }, 360);
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [todos, activities, computeBaseMood]);
+  }, [computeBaseMood]);
 
   const speakWorkStatus = () => {
     const reaction = evaluateWorkComment({
@@ -396,6 +557,7 @@ export const PetWidget: React.FC = () => {
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
       const dragReaction = getDraggedComment(roastLevel);
+      setTiltDeg(0);
       setMood('dragged');
       setBubble(dragReaction.message);
     }
@@ -519,6 +681,7 @@ export const PetWidget: React.FC = () => {
           character={character}
           mood={mood}
           facingLeft={facingLeft}
+          tiltDeg={tiltDeg}
           size={104}
         />
       </div>

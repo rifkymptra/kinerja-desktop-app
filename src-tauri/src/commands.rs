@@ -4,7 +4,7 @@ use crate::exporter::export_performance_excel;
 use crate::gdrive;
 use crate::models::{
     ActivityItem, AppSettings, DateDriveRecord, DateFolderInfo, DockStatePayload, DriveStatus,
-    DriveSyncResult, ExportRequest, ExportResult, TodoItem,
+    DriveSyncResult, ExportRequest, ExportResult, PetMoveResult, TodoItem,
 };
 use crate::storage::{
     copy_files_into_date_folder, date_evidence_folder, delete_file_in_date_folder, open_in_system,
@@ -749,16 +749,25 @@ pub fn set_pet_enabled(
 }
 
 /// Moves the pet by `(dx, dy)` logical pixels, clamping cleanly inside its monitor.
-/// Caches monitor bounds so autonomous roaming never hammers `EnumDisplayMonitors`.
+/// Automatically skips movement while Windows is locked / display asleep to protect WebView2 GPU.
 #[tauri::command]
-pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
+pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> PetMoveResult {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
+
+    // Skip moving when Windows workstation is locked or no foreground window exists (screen off/lock)
+    #[cfg(target_os = "windows")]
+    {
+        let fg = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        if fg.is_null() {
+            return PetMoveResult::default();
+        }
+    }
 
     static CACHED_BOUNDS: Mutex<Option<(i32, i32, i32, i32, f64, Instant)>> = Mutex::new(None);
 
     let Some(win) = app.get_webview_window("pet") else {
-        return false;
+        return PetMoveResult::default();
     };
 
     // Fast-path cached monitor work area (refreshed every 4 seconds)
@@ -780,7 +789,7 @@ pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
             let bounds = if let Ok(Some(mon)) = win.current_monitor() {
                 let mpos = mon.position();
                 let msize = mon.size();
-                let margin = (12.0 * scale).round() as i32;
+                let margin = (10.0 * scale).round() as i32;
                 let left = mpos.x + margin;
                 let right = mpos.x + msize.width as i32 - size.width as i32 - margin;
                 let top = mpos.y + margin;
@@ -789,7 +798,7 @@ pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
                     - (44.0 * scale).round() as i32;
                 (left, right.max(left), top, bottom.max(top), scale)
             } else {
-                (12, 1600, 12, 900, scale)
+                (10, 1600, 10, 900, scale)
             };
             *guard = Some((bounds.0, bounds.1, bounds.2, bounds.3, bounds.4, Instant::now()));
             bounds
@@ -797,7 +806,7 @@ pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
     };
 
     let Ok(pos) = win.outer_position() else {
-        return false;
+        return PetMoveResult::default();
     };
 
     let step_x = (dx as f64 * scale).round() as i32;
@@ -805,13 +814,15 @@ pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
 
     let raw_x = pos.x + step_x;
     let clamped_x = raw_x.clamp(min_x, max_x);
-    let hit_x_edge = clamped_x != raw_x;
+    let hit_x = clamped_x != raw_x;
 
+    let raw_y = pos.y + step_y;
     let clamped_y = if step_y != 0 {
-        (pos.y + step_y).clamp(min_y, max_y)
+        raw_y.clamp(min_y, max_y)
     } else {
         pos.y
     };
+    let hit_y = step_y != 0 && clamped_y != raw_y;
 
     if clamped_x != pos.x || clamped_y != pos.y {
         let win_clone = win.clone();
@@ -819,7 +830,16 @@ pub async fn move_pet_step(app: AppHandle, dx: i32, dy: Option<i32>) -> bool {
             let _ = win_clone.set_position(PhysicalPosition::new(clamped_x, clamped_y));
         });
     }
-    hit_x_edge
+
+    let edge_tol = (6.0 * scale).round() as i32;
+    PetMoveResult {
+        hit_x,
+        hit_y,
+        at_left: clamped_x <= min_x + edge_tol,
+        at_right: clamped_x >= max_x - edge_tol,
+        at_top: clamped_y <= min_y + edge_tol,
+        at_bottom: clamped_y >= max_y - edge_tol,
+    }
 }
 
 #[tauri::command]

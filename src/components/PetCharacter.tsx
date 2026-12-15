@@ -1,7 +1,17 @@
 import React from 'react';
 import type { PetCharacterId } from '../types';
 
-export type PetMood = 'idle' | 'happy' | 'chill' | 'judging' | 'panic' | 'walk' | 'petted' | 'dragged';
+export type PetMood =
+  | 'idle'
+  | 'happy'
+  | 'chill'
+  | 'judging'
+  | 'panic'
+  | 'walk'
+  | 'climb'
+  | 'hop'
+  | 'petted'
+  | 'dragged';
 
 export interface PetMeta {
   id: PetCharacterId;
@@ -21,6 +31,7 @@ interface PetCharacterProps {
   character: PetCharacterId;
   mood?: PetMood;
   facingLeft?: boolean;
+  tiltDeg?: number;
   size?: number;
 }
 
@@ -88,16 +99,17 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
   character,
   mood = 'idle',
   facingLeft = false,
+  tiltDeg = 0,
   size = 104,
 }) => {
   const animClass = `pet-svg pet-mood-${mood}`;
+  const clampedTilt = Math.max(-32, Math.min(32, tiltDeg));
   const flipStyle: React.CSSProperties = {
-    transform: facingLeft ? 'scaleX(-1)' : 'scaleX(1)',
-    transition: 'transform 0.18s ease',
+    transform: `${facingLeft ? 'scaleX(-1)' : 'scaleX(1)'} rotate(${clampedTilt}deg)`,
+    transition: 'transform 0.22s ease',
     width: size,
     height: size,
     display: 'block',
-    filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.28))',
   };
 
   if (character === 'capybara') {
@@ -136,7 +148,7 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
             <circle cx="79" cy="55" r="2.2" fill="#2c180a" />
             <circle cx="87" cy="55" r="2.2" fill="#2c180a" />
             {/* Mouth */}
-            {mood === 'happy' || mood === 'petted' ? (
+            {mood === 'happy' || mood === 'petted' || mood === 'hop' ? (
               <path d="M 74 64 Q 80 70 86 64" fill="none" stroke="#2c180a" strokeWidth="2.2" strokeLinecap="round" />
             ) : mood === 'panic' || mood === 'dragged' ? (
               <ellipse cx="81" cy="65" rx="5.2" ry="4.6" fill="#e11d48" stroke="#2c180a" strokeWidth="1.8" />
@@ -148,10 +160,16 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
             <ellipse cx="52" cy="62" rx="5.5" ry="3.2" fill="rgba(244, 63, 94, 0.34)" />
 
             {/* Capybara Eyes */}
-            {mood === 'happy' || mood === 'petted' ? (
+            {mood === 'happy' || mood === 'petted' || mood === 'hop' ? (
               <path d="M 47 52 Q 52 46 57 52" fill="none" stroke="#2c180a" strokeWidth="2.8" strokeLinecap="round" />
             ) : mood === 'chill' ? (
               <path d="M 47 52 L 57 52" stroke="#2c180a" strokeWidth="2.6" strokeLinecap="round" />
+            ) : mood === 'climb' ? (
+              <>
+                <ellipse cx="52" cy="51" rx="3.6" ry="4.2" fill="#2c180a" />
+                <circle cx="53" cy="49.5" r="1.4" fill="#ffffff" />
+                <line x1="46" y1="45" x2="57" y2="47" stroke="#4a2e16" strokeWidth="2.2" strokeLinecap="round" />
+              </>
             ) : mood === 'judging' ? (
               <>
                 <circle cx="52" cy="53" r="3.6" fill="#2c180a" />
@@ -297,10 +315,23 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
           </g>
 
           {/* Eyes by Mood */}
-          {mood === 'happy' || mood === 'petted' ? (
+          {mood === 'happy' || mood === 'petted' || mood === 'hop' ? (
             <g fill="none" stroke={character === 'black-cat' ? '#facc15' : p.outline} strokeWidth="3" strokeLinecap="round">
               <path d="M 42 49 Q 47 42 52 49" />
               <path d="M 66 49 Q 71 42 76 49" />
+            </g>
+          ) : mood === 'climb' ? (
+            <g>
+              <circle cx="47" cy="48" r="5" fill={p.eye} />
+              <circle cx="71" cy="48" r="5" fill={p.eye} />
+              {!isDarkEye && (
+                <>
+                  <circle cx="47" cy="46.5" r="2.2" fill="#0f172a" />
+                  <circle cx="71" cy="46.5" r="2.2" fill="#0f172a" />
+                </>
+              )}
+              <circle cx="48.5" cy="46" r="1.5" fill="#ffffff" />
+              <circle cx="72.5" cy="46" r="1.5" fill="#ffffff" />
             </g>
           ) : mood === 'chill' ? (
             <g fill="none" stroke={character === 'black-cat' ? '#facc15' : p.outline} strokeWidth="2.8" strokeLinecap="round">

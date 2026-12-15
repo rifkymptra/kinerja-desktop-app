@@ -133,3 +133,12 @@ export interface ExportResult {
   totalRows: number;
   activeDays: number;
 }
+
+export interface PetMoveResult {
+  hitX: boolean;
+  hitY: boolean;
+  atLeft: boolean;
+  atRight: boolean;
+  atTop: boolean;
+  atBottom: boolean;
+}

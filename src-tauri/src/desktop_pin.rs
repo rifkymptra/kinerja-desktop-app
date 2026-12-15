@@ -198,6 +198,11 @@ mod win32 {
             return;
         }
 
+        // Skip touching windows while Windows is locked / display sleeping
+        if unsafe { GetForegroundWindow().is_null() } {
+            return;
+        }
+
         let owner = find_desktop_shell_host();
         if owner.is_null() {
             return;

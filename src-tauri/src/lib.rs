@@ -178,6 +178,13 @@ pub fn run() {
                 true,
                 None::<&str>,
             )?;
+            let reload_all = MenuItem::with_id(
+                app,
+                "reload_all",
+                "Muat Ulang Widget & Pet",
+                true,
+                None::<&str>,
+            )?;
             let sep3 = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(app, "quit", "Keluar KinerjaDesk", true, None::<&str>)?;
 
@@ -197,6 +204,7 @@ pub fn run() {
                     &open_report,
                     &open_settings,
                     &reset_pos,
+                    &reload_all,
                     &sep3,
                     &quit_item,
                 ],
@@ -297,6 +305,13 @@ pub fn run() {
                             let _ = cal.show();
                         }
                         dock.persist_now(app);
+                    }
+                    "reload_all" => {
+                        for label in ["todo", "calendar", "pet"] {
+                            if let Some(win) = app.get_webview_window(label) {
+                                let _ = win.reload();
+                            }
+                        }
                     }
                     "quit" => {
                         app.exit(0);

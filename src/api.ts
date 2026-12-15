@@ -12,6 +12,7 @@ import type {
   DriveSyncResult,
   ExportRequest,
   ExportResult,
+  PetMoveResult,
   TodoItem,
 } from './types';
 
@@ -87,7 +88,7 @@ export const api = {
 
   // Desktop Pet
   setPetEnabled: (enabled: boolean) => invoke<void>('set_pet_enabled', { enabled }),
-  movePetStep: (dx: number, dy = 0) => invoke<boolean>('move_pet_step', { dx, dy }),
+  movePetStep: (dx: number, dy = 0) => invoke<PetMoveResult>('move_pet_step', { dx, dy }),
   getPetPosition: () => invoke<[number, number] | null>('get_pet_position'),
   setPetPosition: (x: number, y: number) => invoke<void>('set_pet_position', { x, y }),
   savePetPosition: () => invoke<void>('save_pet_position'),

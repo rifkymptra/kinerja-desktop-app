@@ -260,3 +260,14 @@ pub struct ExportResult {
     pub total_rows: usize,
     pub active_days: usize,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PetMoveResult {
+    pub hit_x: bool,
+    pub hit_y: bool,
+    pub at_left: bool,
+    pub at_right: bool,
+    pub at_top: bool,
+    pub at_bottom: bool,
+}
