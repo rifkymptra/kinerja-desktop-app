@@ -12,7 +12,7 @@ import {
   getPettedComment,
 } from '../utils/petDialogues';
 import { todayISO } from '../utils/date';
-import type { ActivityItem, PetMoveResult, PetRoamMode, TodoItem } from '../types';
+import type { ActivityItem, AppSettings, PetMoveResult, PetRoamMode, TodoItem } from '../types';
 
 const ROAM_MODE_LABEL: Record<PetRoamMode, string> = {
   active: 'Mode: Selalu Jalan (klik untuk ganti ke Berkala)',
@@ -43,6 +43,9 @@ export const PetWidget: React.FC = () => {
   const isManualMovingRef = useRef(false);
   const todosRef = useRef<TodoItem[]>([]);
   const activitiesRef = useRef<ActivityItem[]>([]);
+  const todayEvidenceRef = useRef(0);
+  const roastLevelRef = useRef<AppSettings['petRoastLevel']>('orator');
+  const characterRef = useRef<AppSettings['petCharacter']>('orange-cat');
   const dragSessionRef = useRef<{
     pointerId: number;
     startScreenX: number;
@@ -55,10 +58,6 @@ export const PetWidget: React.FC = () => {
   const pendingDragPosRef = useRef<{ x: number; y: number } | null>(null);
   const didDragRef = useRef(false);
 
-  isHoveredRef.current = isHovered;
-  todosRef.current = todos;
-  activitiesRef.current = activities;
-
   const petEnabled = settings?.petEnabled ?? true;
   const character = settings?.petCharacter ?? 'orange-cat';
   const roastLevel = settings?.petRoastLevel ?? 'orator';
@@ -66,6 +65,13 @@ export const PetWidget: React.FC = () => {
     settings?.petRoamMode ?? (settings?.petRoam === false ? 'still' : 'active');
   const roamIntervalMinutes = Math.max(1, settings?.petRoamIntervalMinutes ?? 2);
   const remindMinutes = Math.max(5, settings?.petRemindMinutes ?? 25);
+
+  isHoveredRef.current = isHovered;
+  todosRef.current = todos;
+  activitiesRef.current = activities;
+  todayEvidenceRef.current = todayEvidenceCount;
+  roastLevelRef.current = roastLevel;
+  characterRef.current = character;
 
   const computeBaseMood = useCallback(
     (todoList: TodoItem[], actList: ActivityItem[]): PetMood => {
@@ -95,10 +101,12 @@ export const PetWidget: React.FC = () => {
       }, durationMs);
 
       moodTimerRef.current = window.setTimeout(() => {
-        setMood((cur) => (cur === nextMood ? computeBaseMood(todos, activities) : cur));
+        setMood((cur) =>
+          cur === nextMood ? computeBaseMood(todosRef.current, activitiesRef.current) : cur
+        );
       }, Math.min(durationMs, 5500));
     },
-    [todos, activities, computeBaseMood]
+    [computeBaseMood]
   );
 
   const refreshWorkData = useCallback(
@@ -122,10 +130,10 @@ export const PetWidget: React.FC = () => {
           doneCount > prevDoneCountRef.current
         ) {
           const remaining = tList.filter((t) => !t.completed).length;
-          const celeb = getCelebrationComment(roastLevel, remaining);
+          const celeb = getCelebrationComment(roastLevelRef.current, remaining);
           showReaction(celeb.mood, celeb.message, 6500);
         } else if (triggerKind === 'evidence') {
-          const evMsg = getEvidenceUploadedComment(roastLevel);
+          const evMsg = getEvidenceUploadedComment(roastLevelRef.current);
           showReaction(evMsg.mood, evMsg.message, 6000);
         } else if (prevDoneCountRef.current === null) {
           setMood(computeBaseMood(tList, aList));
@@ -136,11 +144,12 @@ export const PetWidget: React.FC = () => {
         // ignore transient read errors
       }
     },
-    [roastLevel, showReaction, computeBaseMood]
+    [showReaction, computeBaseMood]
   );
 
   useEffect(() => {
     refreshWorkData();
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     api
       .onDataUpdated((kind) => {
@@ -149,26 +158,29 @@ export const PetWidget: React.FC = () => {
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        if (cancelled) fn();
+        else unlisten = fn;
       });
-    return () => unlisten?.();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, [refreshWorkData]);
 
   // Brief greeting shortly after startup
   useEffect(() => {
     const t = window.setTimeout(() => {
       const reaction = evaluateWorkComment({
-        todos,
-        activities,
-        todayEvidenceCount,
-        character,
-        roastLevel,
+        todos: todosRef.current,
+        activities: activitiesRef.current,
+        todayEvidenceCount: todayEvidenceRef.current,
+        character: characterRef.current,
+        roastLevel: roastLevelRef.current,
       });
       showReaction(reaction.mood, reaction.message, 7500);
     }, 2200);
     return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [showReaction]);
 
   // Periodic work-aware reminders / satire roasting
   useEffect(() => {
@@ -179,14 +191,14 @@ export const PetWidget: React.FC = () => {
       const reaction = evaluateWorkComment({
         todos: todosRef.current,
         activities: activitiesRef.current,
-        todayEvidenceCount,
-        character,
-        roastLevel,
+        todayEvidenceCount: todayEvidenceRef.current,
+        character: characterRef.current,
+        roastLevel: roastLevelRef.current,
       });
       showReaction(reaction.mood, reaction.message, 8500);
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [petEnabled, todayEvidenceCount, character, roastLevel, remindMinutes, showReaction]);
+  }, [petEnabled, remindMinutes, showReaction]);
 
   // Clear stuck hover states whenever the Pet window loses focus
   useEffect(() => {

@@ -66,6 +66,7 @@ export function useSettingsAndDock() {
     refreshSettings();
     api.getDockState().then(setDockState).catch(() => {});
 
+    let cancelled = false;
     let unlistenData: (() => void) | undefined;
     let unlistenDock: (() => void) | undefined;
 
@@ -74,13 +75,15 @@ export function useSettingsAndDock() {
         refreshSettings();
       }
     }).then((fn) => {
-      unlistenData = fn;
+      if (cancelled) fn();
+      else unlistenData = fn;
     });
 
     api.onDockStateChanged((state) => {
       setDockState(state);
     }).then((fn) => {
-      unlistenDock = fn;
+      if (cancelled) fn();
+      else unlistenDock = fn;
     });
 
     const onFocus = () => {
@@ -89,6 +92,7 @@ export function useSettingsAndDock() {
     window.addEventListener('focus', onFocus);
 
     return () => {
+      cancelled = true;
       unlistenData?.();
       unlistenDock?.();
       window.removeEventListener('focus', onFocus);

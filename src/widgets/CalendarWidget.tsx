@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -99,30 +99,36 @@ export const CalendarWidget: React.FC = () => {
     }
   }, []);
 
+  const selectedDateRef = useRef(selectedDate);
+  const viewYearRef = useRef(viewYear);
+  const viewMonthRef = useRef(viewMonth);
+  const editingActivityRef = useRef(editingActivity);
+  selectedDateRef.current = selectedDate;
+  viewYearRef.current = viewYear;
+  viewMonthRef.current = viewMonth;
+  editingActivityRef.current = editingActivity;
+
   useEffect(() => {
     loadActivities();
     loadDriveInfo();
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     api.onDataUpdated((kind) => {
       if (kind === 'activities' || kind === 'all') loadActivities();
       if (kind === 'gdrive' || kind === 'settings' || kind === 'all') loadDriveInfo();
       if (kind === 'evidence' || kind === 'settings' || kind === 'all') {
-        loadFolderInfo(selectedDate);
-        loadMonthEvidence(viewYear, viewMonth);
+        loadFolderInfo(selectedDateRef.current);
+        loadMonthEvidence(viewYearRef.current, viewMonthRef.current);
       }
     }).then((fn) => {
-      unlisten = fn;
+      if (cancelled) fn();
+      else unlisten = fn;
     });
-    return () => unlisten?.();
-  }, [
-    loadActivities,
-    loadDriveInfo,
-    loadFolderInfo,
-    loadMonthEvidence,
-    selectedDate,
-    viewYear,
-    viewMonth,
-  ]);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [loadActivities, loadDriveInfo, loadFolderInfo, loadMonthEvidence]);
 
   useEffect(() => {
     loadFolderInfo(selectedDate);
@@ -140,6 +146,7 @@ export const CalendarWidget: React.FC = () => {
 
   // OS Drag & Drop directly onto the Calendar widget -> copy to selectedDate evidence folder!
   useEffect(() => {
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     api
       .onFileDrop(async (ev) => {
@@ -150,15 +157,16 @@ export const CalendarWidget: React.FC = () => {
         } else if (ev.type === 'drop') {
           setIsDraggingFiles(false);
           if (ev.paths && ev.paths.length > 0) {
+            const curDate = selectedDateRef.current;
             try {
               const updated = await api.copyFilesToDateFolder(
-                selectedDate,
+                curDate,
                 ev.paths,
-                editingActivity?.id
+                editingActivityRef.current?.id
               );
               setFolderInfo(updated);
-              loadMonthEvidence(viewYear, viewMonth);
-              showToast(`📎 ${ev.paths.length} file disimpan ke bukti dukung ${selectedDate}`);
+              loadMonthEvidence(viewYearRef.current, viewMonthRef.current);
+              showToast(`📎 ${ev.paths.length} file disimpan ke bukti dukung ${curDate}`);
             } catch (err) {
               showToast(`Gagal menyimpan file: ${String(err)}`);
             }
@@ -166,10 +174,14 @@ export const CalendarWidget: React.FC = () => {
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        if (cancelled) fn();
+        else unlisten = fn;
       });
-    return () => unlisten?.();
-  }, [selectedDate, editingActivity, viewYear, viewMonth, loadMonthEvidence, showToast]);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [loadMonthEvidence, showToast]);
 
   // Global Ctrl+V screenshot paste into the selected date's evidence folder!
   useEffect(() => {

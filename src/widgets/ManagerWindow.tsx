@@ -90,6 +90,7 @@ export const ManagerWindow: React.FC = () => {
   useEffect(() => {
     loadActivities();
     loadDriveInfo();
+    let cancelled = false;
     let unData: (() => void) | undefined;
     let unTab: (() => void) | undefined;
 
@@ -97,7 +98,8 @@ export const ManagerWindow: React.FC = () => {
       if (kind === 'activities' || kind === 'all') loadActivities();
       if (kind === 'gdrive' || kind === 'settings' || kind === 'all') loadDriveInfo();
     }).then((fn) => {
-      unData = fn;
+      if (cancelled) fn();
+      else unData = fn;
     });
 
     api.onManagerTab((t) => {
@@ -106,10 +108,12 @@ export const ManagerWindow: React.FC = () => {
       loadActivities();
       loadDriveInfo();
     }).then((fn) => {
-      unTab = fn;
+      if (cancelled) fn();
+      else unTab = fn;
     });
 
     return () => {
+      cancelled = true;
       unData?.();
       unTab?.();
     };

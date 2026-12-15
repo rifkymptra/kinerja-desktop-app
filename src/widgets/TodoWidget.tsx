@@ -44,15 +44,18 @@ export const TodoWidget: React.FC = () => {
 
   useEffect(() => {
     loadTodos();
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     api.onDataUpdated((kind) => {
       if (kind === 'todos' || kind === 'all') loadTodos();
     }).then((fn) => {
-      unlisten = fn;
+      if (cancelled) fn();
+      else unlisten = fn;
     });
     const onFocus = () => loadTodos();
     window.addEventListener('focus', onFocus);
     return () => {
+      cancelled = true;
       unlisten?.();
       window.removeEventListener('focus', onFocus);
     };
