@@ -144,7 +144,7 @@ export const PetWidget: React.FC = () => {
     let unlisten: (() => void) | undefined;
     api
       .onDataUpdated((kind) => {
-        if (kind === 'todos' || kind === 'activities' || kind === 'evidence') {
+        if (kind === 'todos' || kind === 'activities' || kind === 'evidence' || kind === 'all') {
           refreshWorkData(kind);
         }
       })

@@ -53,9 +53,13 @@ export function useSettingsAndDock() {
   });
 
   const refreshSettings = useCallback(async () => {
-    const s = await api.getSettings();
-    setSettings(s);
-    applyThemeVars(s);
+    try {
+      const s = await api.getSettings();
+      setSettings(s);
+      applyThemeVars(s);
+    } catch {
+      // ignore transient errors; retried by withRetry and focus/all events
+    }
   }, []);
 
   useEffect(() => {
@@ -66,7 +70,7 @@ export function useSettingsAndDock() {
     let unlistenDock: (() => void) | undefined;
 
     api.onDataUpdated((kind) => {
-      if (kind === 'settings') {
+      if (kind === 'settings' || kind === 'all') {
         refreshSettings();
       }
     }).then((fn) => {
@@ -79,9 +83,15 @@ export function useSettingsAndDock() {
       unlistenDock = fn;
     });
 
+    const onFocus = () => {
+      refreshSettings();
+    };
+    window.addEventListener('focus', onFocus);
+
     return () => {
       unlistenData?.();
       unlistenDock?.();
+      window.removeEventListener('focus', onFocus);
     };
   }, [refreshSettings]);
 

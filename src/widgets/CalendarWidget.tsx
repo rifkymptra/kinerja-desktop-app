@@ -63,8 +63,12 @@ export const CalendarWidget: React.FC = () => {
   }, []);
 
   const loadActivities = useCallback(async () => {
-    const list = await api.getActivities();
-    setActivities(list);
+    try {
+      const list = await api.getActivities();
+      setActivities(list);
+    } catch {
+      // ignore transient errors
+    }
   }, []);
 
   const loadFolderInfo = useCallback(async (date: string) => {
@@ -100,9 +104,9 @@ export const CalendarWidget: React.FC = () => {
     loadDriveInfo();
     let unlisten: (() => void) | undefined;
     api.onDataUpdated((kind) => {
-      if (kind === 'activities') loadActivities();
-      if (kind === 'gdrive' || kind === 'settings') loadDriveInfo();
-      if (kind === 'evidence' || kind === 'settings') {
+      if (kind === 'activities' || kind === 'all') loadActivities();
+      if (kind === 'gdrive' || kind === 'settings' || kind === 'all') loadDriveInfo();
+      if (kind === 'evidence' || kind === 'settings' || kind === 'all') {
         loadFolderInfo(selectedDate);
         loadMonthEvidence(viewYear, viewMonth);
       }

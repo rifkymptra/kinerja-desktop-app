@@ -34,19 +34,28 @@ export const TodoWidget: React.FC = () => {
   }, []);
 
   const loadTodos = useCallback(async () => {
-    const list = await api.getTodos();
-    setTodos(list);
+    try {
+      const list = await api.getTodos();
+      setTodos(list);
+    } catch {
+      // ignore transient errors
+    }
   }, []);
 
   useEffect(() => {
     loadTodos();
     let unlisten: (() => void) | undefined;
     api.onDataUpdated((kind) => {
-      if (kind === 'todos') loadTodos();
+      if (kind === 'todos' || kind === 'all') loadTodos();
     }).then((fn) => {
       unlisten = fn;
     });
-    return () => unlisten?.();
+    const onFocus = () => loadTodos();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      unlisten?.();
+      window.removeEventListener('focus', onFocus);
+    };
   }, [loadTodos]);
 
   useEffect(() => {

@@ -38,7 +38,7 @@ import {
 import type { ActivityItem, AppSettings, DateDriveRecord, DriveStatus } from '../types';
 
 export const ManagerWindow: React.FC = () => {
-  const { settings, setSettings, dockState } = useSettingsAndDock();
+  const { settings, setSettings, dockState, refreshSettings } = useSettingsAndDock();
   const [tab, setTab] = useState<'report' | 'settings'>('report');
   const [activities, setActivities] = useState<ActivityItem[]>([]);
 
@@ -69,8 +69,12 @@ export const ManagerWindow: React.FC = () => {
   }, []);
 
   const loadActivities = useCallback(async () => {
-    const list = await api.getActivities();
-    setActivities(list);
+    try {
+      const list = await api.getActivities();
+      setActivities(list);
+    } catch {
+      // ignore transient errors
+    }
   }, []);
 
   const loadDriveInfo = useCallback(async () => {
@@ -90,14 +94,17 @@ export const ManagerWindow: React.FC = () => {
     let unTab: (() => void) | undefined;
 
     api.onDataUpdated((kind) => {
-      if (kind === 'activities') loadActivities();
-      if (kind === 'gdrive' || kind === 'settings') loadDriveInfo();
+      if (kind === 'activities' || kind === 'all') loadActivities();
+      if (kind === 'gdrive' || kind === 'settings' || kind === 'all') loadDriveInfo();
     }).then((fn) => {
       unData = fn;
     });
 
     api.onManagerTab((t) => {
       if (t === 'report' || t === 'settings') setTab(t);
+      refreshSettings();
+      loadActivities();
+      loadDriveInfo();
     }).then((fn) => {
       unTab = fn;
     });
@@ -106,7 +113,7 @@ export const ManagerWindow: React.FC = () => {
       unData?.();
       unTab?.();
     };
-  }, [loadActivities, loadDriveInfo]);
+  }, [loadActivities, loadDriveInfo, refreshSettings]);
 
   useEffect(() => {
     if (settings) {
@@ -615,7 +622,14 @@ export const ManagerWindow: React.FC = () => {
         </div>
       ) : (
         <div className="manager-body">
-          {settings && (
+          {!settings ? (
+            <div className="empty-state" style={{ flex: 1 }}>
+              <span>Memuat pengaturan...</span>
+              <button className="btn btn-sm" onClick={() => refreshSettings()}>
+                Muat Ulang
+              </button>
+            </div>
+          ) : (
             <div className="settings-grid">
               {/* Desktop Pet Pendamping (Full Width) */}
               <div className="settings-section" style={{ gridColumn: '1 / -1' }}>

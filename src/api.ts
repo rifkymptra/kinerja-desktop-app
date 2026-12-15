@@ -16,9 +16,24 @@ import type {
   TodoItem,
 } from './types';
 
+async function withRetry<T>(fn: () => Promise<T>, retries = 8, delayMs = 220): Promise<T> {
+  let lastErr: unknown;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (i < retries - 1) {
+        await new Promise((r) => window.setTimeout(r, delayMs * (i + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 export const api = {
   // Todos
-  getTodos: () => invoke<TodoItem[]>('get_todos'),
+  getTodos: () => withRetry(() => invoke<TodoItem[]>('get_todos')),
   saveTodo: (item: TodoItem) => invoke<TodoItem>('save_todo', { item }),
   toggleTodo: (id: string) => invoke<ActivityItem | null>('toggle_todo', { id }),
   deleteTodo: (id: string) => invoke<void>('delete_todo', { id }),
@@ -26,14 +41,15 @@ export const api = {
     invoke<ActivityItem>('promote_todo_to_activity', { todoId, date: date ?? null }),
 
   // Activities
-  getActivities: () => invoke<ActivityItem[]>('get_activities'),
+  getActivities: () => withRetry(() => invoke<ActivityItem[]>('get_activities')),
   saveActivity: (item: ActivityItem) => invoke<ActivityItem>('save_activity', { item }),
   deleteActivity: (id: string) => invoke<void>('delete_activity', { id }),
 
   // Evidence folders
-  getDateFolderInfo: (date: string) => invoke<DateFolderInfo>('get_date_folder_info', { date }),
+  getDateFolderInfo: (date: string) =>
+    withRetry(() => invoke<DateFolderInfo>('get_date_folder_info', { date }), 4, 200),
   getMonthEvidenceCounts: (year: number, month: number) =>
-    invoke<Record<string, number>>('get_month_evidence_counts', { year, month }),
+    withRetry(() => invoke<Record<string, number>>('get_month_evidence_counts', { year, month }), 4, 200),
   openDateFolder: (date: string) => invoke<string>('open_date_folder', { date }),
   openEvidenceFile: (path: string) => invoke<void>('open_evidence_file', { path }),
   copyFilesToDateFolder: (date: string, sourcePaths: string[], activityId?: string) =>
@@ -53,7 +69,7 @@ export const api = {
     invoke<DateFolderInfo>('delete_evidence_file', { date, fileName }),
 
   // Settings & Windows
-  getSettings: () => invoke<AppSettings>('get_settings'),
+  getSettings: () => withRetry(() => invoke<AppSettings>('get_settings')),
   updateSettings: (newSettings: AppSettings) =>
     invoke<AppSettings>('update_settings', { newSettings }),
   setPinMode: (pinMode: 'desktop' | 'top') => invoke<void>('set_pin_mode', { pinMode }),
@@ -65,7 +81,7 @@ export const api = {
   closeManagerWindow: () => invoke<void>('close_manager_window'),
 
   // Magnetic Docking
-  getDockState: () => invoke<DockStatePayload>('get_dock_state'),
+  getDockState: () => withRetry(() => invoke<DockStatePayload>('get_dock_state'), 6, 200),
   dockWidgetsNow: () => invoke<DockStatePayload>('dock_widgets_now'),
   undockWidgets: () => invoke<DockStatePayload>('undock_widgets'),
   resetWidgetPositions: () => invoke<void>('reset_widget_positions'),

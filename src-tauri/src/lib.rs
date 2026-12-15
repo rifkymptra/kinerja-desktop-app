@@ -279,6 +279,7 @@ pub fn run() {
                             let _ = win.show();
                             let _ = win.unminimize();
                             let _ = win.set_focus();
+                            let _ = app.emit("data-updated", "all");
                             let _ = app.emit("manager-tab", "report");
                         }
                     }
@@ -287,6 +288,7 @@ pub fn run() {
                             let _ = win.show();
                             let _ = win.unminimize();
                             let _ = win.set_focus();
+                            let _ = app.emit("data-updated", "all");
                             let _ = app.emit("manager-tab", "settings");
                         }
                     }
@@ -334,6 +336,14 @@ pub fn run() {
             }
 
             let _ = tray_builder.build(app)?;
+
+            // Broadcast initial data-ready signal so any early-mounted webviews immediately sync
+            let ready_handle = app.handle().clone();
+            let _ = ready_handle.emit("data-updated", "all");
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                let _ = ready_handle.emit("data-updated", "all");
+            });
 
             Ok(())
         })

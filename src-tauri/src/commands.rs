@@ -550,6 +550,7 @@ pub fn open_manager_window(app: AppHandle, tab: Option<String>) {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
+        let _ = app.emit("data-updated", "all");
         if let Some(t) = tab {
             let _ = app.emit("manager-tab", t);
         }
